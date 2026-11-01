@@ -845,6 +845,9 @@ async function renderSelectorPieza(cont, cerrandoCambioPieza){
     if(idx < 0){ return 'No encuentro esa OT en la lista del programa: elígela a mano.'; }
     selOt.value = String(idx);
     await selOt.onchange();
+    // con la OT ya resuelta, el ciclo arranca solo (sin pulsar "Iniciar ciclo")
+    if(btnIniciar.disabled) return 'No se pudo preparar esa OT para iniciar: revísala a mano.';
+    btnIniciar.click();
     return null;
   }
   async function manejarCodigoEscaneado(codigo){
