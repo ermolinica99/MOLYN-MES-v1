@@ -234,6 +234,8 @@ let empleadoNombre = {};        // empleado_id -> nombre
 let descArtCache = {};          // sku -> descripción
 let colaCache = { t: 0, empleado: null, filas: [] };
 let siguienteTrabajo = null;
+const LIMITE_INACTIVIDAD_MIN = 180;   // un turno sin ningún evento durante 3 h se cierra solo
+const MARGEN_CIERRE_MIN = 15;         // ... 15 min después de su último evento
 let cargaCatalogosHecha = false;
 let metasConfig = { disponibilidad: 90, rendimiento: 85, retrabajo: 2, calidad: 99, oee: 75.7 }; // valores por defecto si falla la carga
 
@@ -490,6 +492,24 @@ async function cargarYPintar(){
     .select('tipo_evento, motivo_parada_id, sku_raiz, proceso_id, cantidad_pza, ts, ot_numero')
     .eq('turno_id', turno.id)
     .order('ts', { ascending: true });
+
+  // turno abandonado: más de 3 h sin ningún evento -> se cierra 15 min después del último evento (o del inicio)
+  const evs = eventos || [];
+  const refMs = evs.length ? new Date(evs[evs.length - 1].ts).getTime() : new Date(turno.hora_inicio).getTime();
+  if(Date.now() - refMs > LIMITE_INACTIVIDAD_MIN * 60000){
+    const { error: errCierre } = await sb.from('turnos')
+      .update({ hora_fin: new Date(refMs + MARGEN_CIERRE_MIN * 60000).toISOString() })
+      .eq('id', turno.id).is('hora_fin', null);
+    if(!errCierre){
+      if(tituloEl) tituloEl.textContent = estacion.codigo;
+      main.innerHTML = `<div class="panel" style="grid-column: 1 / -1;"><div class="sin-turno">
+        <div class="titulo">SIN TURNO ACTIVO</div>
+        <div class="sub">El turno anterior se cerró solo por llevar más de 3 horas sin actividad</div>
+        <button class="btn-cambiar" type="button" onclick="cambiarEstacion()">¿Estación equivocada? Cambiar</button>
+      </div></div>`;
+      return;
+    }
+  }
 
   const m = calcularMetricas(turno, eventos || []);
   await cargarInfoOT(m.otEnCurso || m.ultimaOt);

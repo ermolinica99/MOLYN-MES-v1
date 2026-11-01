@@ -731,6 +731,33 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let vistaActiva = 'resumen';
 
+/* Cierre automático de turnos abandonados: si un turno abierto lleva más de 3 horas sin ningún evento
+   se cierra solo, 15 minutos después de su último evento (o de su inicio, si no tuvo ninguno). */
+const LIMITE_INACTIVIDAD_MIN = 180;
+const MARGEN_CIERRE_MIN = 15;
+async function cerrarTurnosInactivos(){
+  try{
+    const { data: abiertos } = await sb.from('turnos').select('id, hora_inicio').is('hora_fin', null);
+    if(!abiertos || !abiertos.length) return 0;
+    const ahora = Date.now();
+    let cerrados = 0;
+    await Promise.all(abiertos.map(async t => {
+      const { data: ult } = await sb.from('eventos_produccion').select('ts')
+        .eq('turno_id', t.id).order('ts', { ascending: false }).limit(1);
+      const ref = (ult && ult.length) ? new Date(ult[0].ts).getTime() : new Date(t.hora_inicio).getTime();
+      if(ahora - ref <= LIMITE_INACTIVIDAD_MIN * 60000) return;
+      const { error } = await sb.from('turnos')
+        .update({ hora_fin: new Date(ref + MARGEN_CIERRE_MIN * 60000).toISOString() })
+        .eq('id', t.id).is('hora_fin', null);
+      if(!error) cerrados++;
+    }));
+    return cerrados;
+  }catch(err){
+    console.warn('No se pudieron cerrar los turnos inactivos:', err);
+    return 0;
+  }
+}
+
 function renderSidebar(){
   const nav = document.getElementById('lista-ventanas');
   nav.innerHTML = `
@@ -1029,6 +1056,7 @@ async function sbTodoIn(construir, ids, tamLote = 100){
 
 async function cargarYPintarResumen(){
   await cargarCatalogos();
+  await cerrarTurnosInactivos();
   const { desde, hasta } = obtenerRangoResumen();
 
   const porTrabajador = vistaResumenPor === 'trabajador';
@@ -1106,7 +1134,7 @@ async function cargarYPintarResumen(){
       }
     });
     if(paradaAbierta){
-      const dur = (finRangoMs - paradaAbierta.ts) / 60000;
+      const dur = (finMs - paradaAbierta.ts) / 60000;
       if(dur > 0){
         acc.tiempoParadaMin += dur;
         const cat = motivosPorId[paradaAbierta.motivoId] || 'DESCONOCIDO';
@@ -1350,6 +1378,7 @@ function statsEnPeriodo(stats, r){
 
 async function cargarDatosInforme(){
   await cargarCatalogos();
+  await cerrarTurnosInactivos();
   const R = rangosInforme();
   const desde = new Date(Math.min(R.semana.desde, R.mes.desde));
   const hasta = new Date(Math.max(R.semana.hasta, R.mes.hasta));
@@ -1877,6 +1906,7 @@ async function renderPlanta(cont){
   `;
 
   await cargarCatalogos();
+  await cerrarTurnosInactivos();
   const { desde, hasta } = rangoFechas('hoy');
 
   const [{ data: estaciones }, { data: turnos }] = await Promise.all([
@@ -1928,7 +1958,7 @@ async function renderPlanta(cont){
       }
     });
     if(paradaAbierta){
-      const dur = (finRangoMs - paradaAbierta.ts) / 60000;
+      const dur = (finMs - paradaAbierta.ts) / 60000;
       if(dur > 0) acc.tiempoParadaMin += dur;
     }
   });
