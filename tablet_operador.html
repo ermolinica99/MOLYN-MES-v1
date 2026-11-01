@@ -679,12 +679,18 @@ function cerrarEscaner(){
 
 async function buscarOTsPorCodigo(codigoBruto){
   const codigo = String(codigoBruto || '').replace(/[^A-Za-z0-9_\-\.]/g, '');
-  if(!codigo) return { filas: [], tipo: null };
+  if(!codigo) return { filas: [], tipo: null, agotadas: 0 };
   const campos = 'numero_ot, producto_final, producto_linea, variante_linea, color, cantidad, fecha_vencimiento, codigo_programa';
   const exacta = await sb.from('ordenes').select(campos).eq('numero_ot', codigo).order('variante_linea');
-  if(exacta.data && exacta.data.length) return { filas: exacta.data, tipo: 'linea' };
+  // las líneas con cantidad pendiente 0 ya están hechas: no se ofrecen (cantidad vacía = desconocida, se deja)
+  const conPendiente = lista => (lista || []).filter(o => o.cantidad === null || o.cantidad === undefined || Number(o.cantidad) > 0);
+  if(exacta.data && exacta.data.length){
+    const filas = conPendiente(exacta.data);
+    return { filas, tipo: 'linea', agotadas: exacta.data.length - filas.length };
+  }
   const pedido = await sb.from('ordenes').select(campos).like('numero_ot', codigo + '%').order('numero_ot').limit(100);
-  return { filas: pedido.data || [], tipo: 'pedido' };
+  const filas = conPendiente(pedido.data);
+  return { filas, tipo: 'pedido', agotadas: (pedido.data || []).length - filas.length };
 }
 
 async function mostrarListaOTs(filas, alElegir){
@@ -842,8 +848,12 @@ async function renderSelectorPieza(cont, cerrandoCambioPieza){
     return null;
   }
   async function manejarCodigoEscaneado(codigo){
-    const { filas } = await buscarOTsPorCodigo(codigo);
-    if(!filas.length) return `No encuentro ninguna OT con el código ${codigo}.`;
+    const { filas, agotadas } = await buscarOTsPorCodigo(codigo);
+    if(!filas.length){
+      return agotadas > 0
+        ? `Todo lo de ${codigo} ya está fabricado: no queda cantidad pendiente.`
+        : `No encuentro ninguna OT con el código ${codigo}.`;
+    }
     if(filas.length === 1) return await aplicarOtEscaneada(filas[0]);
     // cabecera del parte (o varias variantes): el operario elige cuál va a hacer
     // sin await: la lista se abre cuando el escáner ya se ha cerrado (si no, lo cerraría al volver)
