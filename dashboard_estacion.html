@@ -195,6 +195,15 @@
   }
   .sin-turno .sub{ font-size:14px; color:var(--ink-suave); max-width:46ch; text-wrap:pretty; }
 
+  /* botón discreto para elegir otra estación (el generico button es de ancho completo) */
+  header .acciones{ display:flex; align-items:center; gap:22px; }
+  button.btn-cambiar{
+    width:auto; padding:8px 14px; font-size:12px; letter-spacing:.08em; background:transparent;
+    color:rgba(255,255,255,.6); border:1px solid rgba(255,255,255,.3);
+  }
+  button.btn-cambiar:hover{ opacity:1; color:#fff; border-color:#fff; }
+  .sin-turno button.btn-cambiar{ color:var(--ink-suave); border-color:var(--borde-fuerte); margin-top:14px; }
+
   @media (max-width:1100px){
     main{ grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; overflow:auto; }
     .estado-box .cron{ font-size:60px; }
@@ -229,7 +238,19 @@ let cargaCatalogosHecha = false;
 let metasConfig = { disponibilidad: 90, rendimiento: 85, retrabajo: 2, calidad: 99, oee: 75.7 }; // valores por defecto si falla la carga
 
 /* ============ ARRANQUE ============ */
+// Olvida la estación guardada en este monitor y vuelve a la pantalla de elegir (por si se eligió mal).
+function cambiarEstacion(){
+  if(!confirm('¿Cambiar la estación que muestra este monitor?')) return;
+  try{ localStorage.removeItem('dashboard_estacion'); }catch(e){}
+  location.href = location.pathname;
+}
+
 async function init(){
+  // También se puede forzar abriendo la dirección con ?cambiar
+  if(new URLSearchParams(location.search).has('cambiar')){
+    try{ localStorage.removeItem('dashboard_estacion'); }catch(e){}
+    estacion = null;
+  }
   if(!estacion){
     await renderSetup();
   } else {
@@ -411,12 +432,16 @@ function renderHeaderYLoop(){
   app.innerHTML = `
     <header>
       <div class="estacion" id="titulo-estacion">${estacion.codigo}</div>
-      <div class="fecha" id="fecha">-</div>
+      <div class="acciones">
+        <div class="fecha" id="fecha">-</div>
+        <button class="btn-cambiar" id="btn-cambiar-estacion" type="button">Cambiar estación</button>
+      </div>
     </header>
     <main id="main-contenido">
       <div class="panel"><div class="sin-turno"><div class="titulo">Cargando...</div></div></div>
     </main>
   `;
+  document.getElementById('btn-cambiar-estacion').onclick = cambiarEstacion;
   actualizarFecha();
   setInterval(actualizarFecha, 1000);
   cargarYPintar();
@@ -450,6 +475,7 @@ async function cargarYPintar(){
     main.innerHTML = `<div class="panel" style="grid-column: 1 / -1;"><div class="sin-turno">
       <div class="titulo">SIN TURNO ACTIVO</div>
       <div class="sub">Esta estación no tiene ningún turno abierto ahora mismo</div>
+      <button class="btn-cambiar" type="button" onclick="cambiarEstacion()">¿Estación equivocada? Cambiar</button>
     </div></div>`;
     return;
   }
