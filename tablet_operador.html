@@ -167,6 +167,20 @@
 
   .setup-wrap{ height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
   .setup-card{ width:460px; max-width:92vw; box-shadow:var(--sombra-alta); }
+  .overlay-escaner{ position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.88); display:flex; align-items:center; justify-content:center; padding:16px; }
+  .esc-caja{ width:min(640px,100%); max-height:100%; overflow:auto; background:#fff; color:#000; padding:20px; display:flex; flex-direction:column; gap:12px; }
+  .esc-tit{ font-size:20px; font-weight:600; }
+  .esc-caja video{ width:100%; max-height:46vh; background:#000; object-fit:cover; }
+  .esc-msg{ font-size:15px; color:#6C6C66; min-height:22px; }
+  .esc-msg.error{ color:#A40928; font-weight:600; }
+  .esc-manual{ display:flex; gap:8px; }
+  .esc-manual input{ flex:1; padding:12px; font-size:16px; border:1px solid #BDBCB7; }
+  .esc-manual .btn{ width:auto; padding:0 18px; }
+  .esc-lista{ display:flex; flex-direction:column; gap:8px; max-height:58vh; overflow:auto; }
+  .esc-item{ text-align:left; padding:12px 14px; border:1px solid #E2E1DC; background:#fff; font-size:15px; cursor:pointer; width:100%; }
+  .esc-item:active, .esc-item:hover{ border-color:#000; background:#F0EFEB; }
+  .esc-item b{ display:block; font-size:16px; }
+  .esc-item span{ font-size:13px; color:#6C6C66; }
 </style>
 </head>
 <body>
@@ -650,10 +664,133 @@ function pintarVistaCiclo(){
   }
 }
 
+/* ============ ESCANEO DE CÓDIGOS DE BARRAS (Code 128 de los partes) ============ */
+/* Cupón = numero_ot de una línea (ej. CH2735583810000). Cabecera = pedido, los 10 primeros caracteres
+   (ej. CH27355838): sale la lista de todas las líneas del pedido para elegir. */
+let escaneoStream = null, escaneoTimer = null, escaneoZxing = null;
+
+function cerrarEscaner(){
+  if(escaneoTimer){ clearInterval(escaneoTimer); escaneoTimer = null; }
+  if(escaneoZxing){ try{ escaneoZxing.reset(); }catch(e){} escaneoZxing = null; }
+  if(escaneoStream){ escaneoStream.getTracks().forEach(t => t.stop()); escaneoStream = null; }
+  const ov = document.getElementById('overlay-escaner');
+  if(ov) ov.remove();
+}
+
+async function buscarOTsPorCodigo(codigoBruto){
+  const codigo = String(codigoBruto || '').replace(/[^A-Za-z0-9_\-\.]/g, '');
+  if(!codigo) return { filas: [], tipo: null };
+  const campos = 'numero_ot, producto_final, producto_linea, variante_linea, color, cantidad, fecha_vencimiento, codigo_programa';
+  const exacta = await sb.from('ordenes').select(campos).eq('numero_ot', codigo).order('variante_linea');
+  if(exacta.data && exacta.data.length) return { filas: exacta.data, tipo: 'linea' };
+  const pedido = await sb.from('ordenes').select(campos).like('numero_ot', codigo + '%').order('numero_ot').limit(100);
+  return { filas: pedido.data || [], tipo: 'pedido' };
+}
+
+async function mostrarListaOTs(filas, alElegir){
+  cerrarEscaner();
+  const skus = [...new Set(filas.map(o => o.producto_linea || o.producto_final).filter(Boolean))];
+  const desc = {};
+  if(skus.length){
+    const { data } = await sb.from('descripcion_articulos').select('sku, descripcion').in('sku', skus);
+    (data || []).forEach(d => { desc[d.sku] = d.descripcion; });
+  }
+  const ov = document.createElement('div');
+  ov.id = 'overlay-escaner'; ov.className = 'overlay-escaner';
+  ov.innerHTML = `<div class="esc-caja">
+    <div class="esc-tit">Pedido ${filas[0].numero_ot.slice(0, 10)}: ¿cuál vas a hacer?</div>
+    <div class="esc-msg">${filas.length} líneas en esta orden</div>
+    <div class="esc-lista">${filas.map((o, i) => {
+      const sku = o.producto_linea || o.producto_final;
+      return `<button class="esc-item" data-i="${i}"><b>${desc[sku] || sku || '(sin descripción)'}</b>
+        <span>OT ${o.numero_ot} · cant. ${o.cantidad ?? '?'}${o.color ? ' · ' + o.color : ''}${o.fecha_vencimiento ? ' · vence ' + fmtFechaEs(o.fecha_vencimiento) : ''}</span></button>`;
+    }).join('')}</div>
+    <button class="btn" id="esc-cerrar" type="button">Cancelar</button></div>`;
+  document.body.appendChild(ov);
+  ov.querySelectorAll('.esc-item').forEach(b => {
+    b.onclick = async () => { const ot = filas[parseInt(b.dataset.i)]; cerrarEscaner(); await alElegir(ot); };
+  });
+  document.getElementById('esc-cerrar').onclick = cerrarEscaner;
+}
+
+function cargarZxing(){
+  return new Promise((ok, ko) => {
+    if(window.ZXing) return ok();
+    const sc = document.createElement('script');
+    sc.src = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';
+    sc.onload = () => ok(); sc.onerror = () => ko(new Error('No se pudo cargar el lector de respaldo'));
+    document.head.appendChild(sc);
+  });
+}
+
+async function abrirEscaner(alLeer){
+  cerrarEscaner();
+  const ov = document.createElement('div');
+  ov.id = 'overlay-escaner'; ov.className = 'overlay-escaner';
+  ov.innerHTML = `<div class="esc-caja">
+    <div class="esc-tit">Escanear código de barras</div>
+    <video id="esc-video" playsinline muted autoplay></video>
+    <div class="esc-msg" id="esc-msg">Apunta la cámara al código del cupón o de la cabecera del parte</div>
+    <div class="esc-manual"><input type="text" id="esc-input" placeholder="o escribe el código y pulsa Enter" autocomplete="off">
+      <button class="btn" id="esc-ok" type="button">Buscar</button></div>
+    <button class="btn" id="esc-cerrar" type="button">Cerrar</button></div>`;
+  document.body.appendChild(ov);
+  const msgEl = document.getElementById('esc-msg');
+  const ponerMsg = (t, error) => { msgEl.textContent = t; msgEl.classList.toggle('error', !!error); };
+  let procesando = false;
+  const lanzar = async (cod) => {
+    if(procesando || !cod) return;
+    procesando = true;
+    ponerMsg('Buscando ' + cod + '...');
+    let res;
+    try{ res = await alLeer(cod); }catch(e){ res = 'Error: ' + (e.message || e); }
+    if(res){ ponerMsg(res, true); procesando = false; }   // error: se queda abierto para reintentar
+    else cerrarEscaner();                                 // ya se ha rellenado o se ha abierto la lista
+  };
+  document.getElementById('esc-cerrar').onclick = cerrarEscaner;
+  const input = document.getElementById('esc-input');
+  document.getElementById('esc-ok').onclick = () => lanzar(input.value.trim());
+  input.onkeydown = e => { if(e.key === 'Enter') lanzar(input.value.trim()); };
+
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    ponerMsg('La cámara solo funciona con HTTPS. Escribe el código a mano.', true);
+    return;
+  }
+  const video = document.getElementById('esc-video');
+  try{
+    if('BarcodeDetector' in window){
+      const formatos = await BarcodeDetector.getSupportedFormats();
+      if(formatos.includes('code_128')){
+        escaneoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        video.srcObject = escaneoStream; await video.play();
+        const det = new BarcodeDetector({ formats: ['code_128'] });
+        escaneoTimer = setInterval(async () => {
+          if(procesando || video.readyState < 2) return;
+          try{
+            const r = await det.detect(video);
+            if(r.length) lanzar(r[0].rawValue);
+          }catch(e){}
+        }, 250);
+        return;
+      }
+    }
+    // respaldo (iPad/Safari, navegadores sin BarcodeDetector): librería ZXing
+    await cargarZxing();
+    const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_128]]]);
+    escaneoZxing = new ZXing.BrowserMultiFormatReader(hints);
+    escaneoZxing.decodeFromConstraints({ video: { facingMode: 'environment' }, audio: false }, video, (res) => {
+      if(res) lanzar(res.getText());
+    });
+  }catch(e){
+    ponerMsg('No se pudo usar la cámara (' + (e.message || e.name) + '). Escribe el código a mano.', true);
+  }
+}
+
 /* ============ SELECTOR DE PIEZA: PROGRAMA -> REFERENCIA ============ */
 async function renderSelectorPieza(cont, cerrandoCambioPieza){
   const programas = await getProgramas();
   cont.innerHTML = `
+    <button class="btn btn-amarillo btn-grande" id="btn-escanear" type="button" style="margin-bottom:14px;">Escanear cupón o cabecera del parte</button>
     <div class="field">
       <label>Código de programa</label>
       <select id="sel-programa">
@@ -688,6 +825,35 @@ async function renderSelectorPieza(cont, cerrandoCambioPieza){
   const btnIniciar = document.getElementById('btn-iniciar-ciclo');
   let programaActual = null;
   let otElegida = null;
+
+  // --- escaneo del código de barras (cupón = una línea de OT; cabecera = el pedido entero) ---
+  async function aplicarOtEscaneada(ot){
+    if(!ot.codigo_programa){ return 'Esa OT no tiene código de programa: elígela a mano.'; }
+    selPrograma.value = ot.codigo_programa;
+    if(selPrograma.value !== ot.codigo_programa){ return `El programa ${ot.codigo_programa} no está en la lista: elige la OT a mano.`; }
+    await selPrograma.onchange();
+    const ots = JSON.parse(selOt.dataset.ots || '[]');
+    const idx = ots.findIndex(o => o.numero_ot === ot.numero_ot
+      && (o.variante_linea || null) === (ot.variante_linea || null)
+      && (o.producto_linea || null) === (ot.producto_linea || null));
+    if(idx < 0){ return 'No encuentro esa OT en la lista del programa: elígela a mano.'; }
+    selOt.value = String(idx);
+    await selOt.onchange();
+    return null;
+  }
+  async function manejarCodigoEscaneado(codigo){
+    const { filas } = await buscarOTsPorCodigo(codigo);
+    if(!filas.length) return `No encuentro ninguna OT con el código ${codigo}.`;
+    if(filas.length === 1) return await aplicarOtEscaneada(filas[0]);
+    // cabecera del parte (o varias variantes): el operario elige cuál va a hacer
+    // sin await: la lista se abre cuando el escáner ya se ha cerrado (si no, lo cerraría al volver)
+    mostrarListaOTs(filas, async ot => {
+      const err = await aplicarOtEscaneada(ot);
+      if(err) alert(err);
+    });
+    return null;
+  }
+  document.getElementById('btn-escanear').onclick = () => abrirEscaner(manejarCodigoEscaneado);
 
   selPrograma.onchange = async () => {
     const programa = selPrograma.value;
