@@ -2404,6 +2404,30 @@ async function renderConfigSetup(cont){
 /* ---- Etiquetas con código de barras (Code 128 del número de OT) ---- */
 let etqDatos = null;          // { ordenes, desc }
 let etqSeleccion = new Set(); // claves de las OT marcadas
+let etqImpresas = {};         // clave -> { impresa_at, copias }; null si falta la tabla etiquetas_impresas
+
+/* Marca (o desmarca) como impresas las OT indicadas. Se guarda en la tabla etiquetas_impresas, que no se
+   vacía al subir un Excel nuevo (a diferencia de ordenes). */
+async function etqMarcar(ordenesSel, impresa, copiasPorClave){
+  if(etqImpresas === null){ alert('Falta crear la tabla etiquetas_impresas en Supabase (mira el SQL que te dejé en el chat).'); return; }
+  const claves = ordenesSel.map(etqClave);
+  if(impresa){
+    const ahora = new Date().toISOString();
+    const filas = ordenesSel.map(o => ({ clave: etqClave(o), numero_ot: o.numero_ot, impresa_at: ahora, copias: (copiasPorClave || {})[etqClave(o)] ?? null }));
+    for(let i = 0; i < filas.length; i += 500){
+      const { error } = await sb.from('etiquetas_impresas').upsert(filas.slice(i, i + 500), { onConflict: 'clave' });
+      if(error){ alert('No se pudo guardar el estado de impresión: ' + error.message); return; }
+    }
+    filas.forEach(f => { etqImpresas[f.clave] = { impresa_at: f.impresa_at, copias: f.copias }; });
+  } else {
+    for(let i = 0; i < claves.length; i += 100){
+      const { error } = await sb.from('etiquetas_impresas').delete().in('clave', claves.slice(i, i + 100));
+      if(error){ alert('No se pudo guardar el estado de impresión: ' + error.message); return; }
+    }
+    claves.forEach(c => { delete etqImpresas[c]; });
+  }
+  if(window.__etqRepintar) window.__etqRepintar();
+}
 const etqClave = o => `${o.numero_ot}|${o.variante_linea || ''}|${o.producto_linea || ''}`;
 const escHtml = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -2429,6 +2453,13 @@ async function renderConfigEtiquetas(cont){
   filasDesc.forEach(d => { desc[d.sku] = d.descripcion; });
   etqDatos = { ordenes, desc };
   etqSeleccion = new Set();
+  try{
+    const imp = await sbTodo(() => sb.from('etiquetas_impresas').select('clave, impresa_at, copias').order('clave', { ascending: true }));
+    etqImpresas = {};
+    imp.forEach(r => { etqImpresas[r.clave] = { impresa_at: r.impresa_at, copias: r.copias }; });
+  }catch(err){
+    etqImpresas = null;   // la tabla aún no existe: se puede imprimir, pero no se recuerda lo impreso
+  }
 
   const tipos = [...new Set(ordenes.map(o => o.tipo_ot).filter(Boolean))].sort();
   const programas = [...new Set(ordenes.map(o => o.codigo_programa).filter(Boolean))].sort();
@@ -2447,14 +2478,20 @@ async function renderConfigEtiquetas(cont){
           ${tipos.map(t => `<option value="${escHtml(t)}" ${t === tipoPorDefecto ? 'selected' : ''}>${escHtml(t)}</option>`).join('')}</select></div>
         <div><label>Programa</label><select id="etq-prog"><option value="">Todos</option>
           ${programas.map(t => `<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('')}</select></div>
+        <div><label>Estado de la etiqueta</label><select id="etq-estado">
+          <option value="">Todas</option><option value="sin" selected>Sin imprimir</option><option value="impresa">Impresas</option></select></div>
         <div><label>Vence hasta</label><input type="date" id="etq-vence"></div>
         <div><label>Buscar (OT o descripción)</label><input type="text" id="etq-buscar" placeholder="ej. OT1220 o BLOK"></div>
       </div>
       <div class="etq-lista"><table>
         <thead><tr><th style="width:36px;"><input type="checkbox" id="etq-todas" title="Marcar todas las visibles"></th>
-          <th>OT</th><th>Tipo</th><th>Descripción</th><th>Pendiente</th><th>Vence</th></tr></thead>
+          <th>OT</th><th>Tipo</th><th>Descripción</th><th>Pendiente</th><th>Vence</th><th>Etiqueta</th></tr></thead>
         <tbody id="etq-cuerpo"></tbody></table></div>
       <p id="etq-nota" style="font-size:12px;color:var(--ink-suave);margin:8px 0 0;"></p>
+      <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;">
+        <button class="btn-moderno" id="etq-marcar-imp" style="width:auto;">Marcar las seleccionadas como impresas</button>
+        <button class="btn-moderno" id="etq-marcar-sin" style="width:auto;">Marcar las seleccionadas como sin imprimir</button>
+      </div>
     </div>
     <div class="panel">
       <h2>Impresión</h2>
@@ -2479,8 +2516,11 @@ async function renderConfigEtiquetas(cont){
   const q = id => document.getElementById(id);
   const filtradas = () => {
     const t = q('etq-tipo').value, pr = q('etq-prog').value, v = q('etq-vence').value, b = q('etq-buscar').value.trim().toLowerCase();
+    const est = q('etq-estado').value;
     return etqDatos.ordenes.filter(o => {
       if(!(Number(o.cantidad) > 0)) return false;          // lo ya fabricado no se etiqueta
+      if(est === 'sin' && etqImpresas && etqImpresas[etqClave(o)]) return false;
+      if(est === 'impresa' && !(etqImpresas && etqImpresas[etqClave(o)])) return false;
       if(t && o.tipo_ot !== t) return false;
       if(pr && o.codigo_programa !== pr) return false;
       if(v && (!o.fecha_vencimiento || String(o.fecha_vencimiento).slice(0, 10) > v)) return false;
@@ -2506,8 +2546,9 @@ async function renderConfigEtiquetas(cont){
       return `<tr><td><input type="checkbox" data-clave="${escHtml(clave)}" ${etqSeleccion.has(clave) ? 'checked' : ''}></td>
         <td><b>${escHtml(o.numero_ot)}</b></td><td>${escHtml(o.tipo_ot || '')}</td>
         <td>${escHtml(etqDatos.desc[o.producto_linea || o.producto_final] || o.producto_linea || o.producto_final || '')}</td>
-        <td class="num">${Math.round(Number(o.cantidad))}</td><td>${fmtFechaEs(o.fecha_vencimiento) || '—'}</td></tr>`;
-    }).join('') || `<tr><td colspan="6" class="vacio">Ninguna OT con pendiente cumple el filtro</td></tr>`;
+        <td class="num">${Math.round(Number(o.cantidad))}</td><td>${fmtFechaEs(o.fecha_vencimiento) || '—'}</td>
+        <td>${etqImpresas && etqImpresas[clave] ? `<span class="inf-bueno">Impresa ${fmtFechaEs(String(etqImpresas[clave].impresa_at).slice(0, 10))}</span>` : '<span style="color:var(--ink-suave)">Sin imprimir</span>'}</td></tr>`;
+    }).join('') || `<tr><td colspan="7" class="vacio">Ninguna OT con pendiente cumple el filtro</td></tr>`;
     q('etq-nota').textContent = lista.length > 500 ? `Se muestran las primeras 500 de ${lista.length}: afina el filtro o usa "marcar todas" sobre estas.` : `${lista.length} OT con cantidad pendiente.`;
     q('etq-todas').checked = visibles.length > 0 && visibles.every(o => etqSeleccion.has(etqClave(o)));
     q('etq-cuerpo').querySelectorAll('input[type=checkbox]').forEach(cb => {
@@ -2515,7 +2556,11 @@ async function renderConfigEtiquetas(cont){
     });
     pintarResumen();
   };
-  ['etq-tipo', 'etq-prog', 'etq-vence'].forEach(id => { q(id).onchange = pintarTabla; });
+  ['etq-tipo', 'etq-prog', 'etq-vence', 'etq-estado'].forEach(id => { q(id).onchange = pintarTabla; });
+  window.__etqRepintar = pintarTabla;
+  const seleccionadas = () => etqDatos.ordenes.filter(o => etqSeleccion.has(etqClave(o)));
+  q('etq-marcar-imp').onclick = async () => { const sel = seleccionadas(); if(sel.length){ await etqMarcar(sel, true); etqSeleccion = new Set(); pintarTabla(); } };
+  q('etq-marcar-sin').onclick = async () => { const sel = seleccionadas(); if(sel.length){ await etqMarcar(sel, false); etqSeleccion = new Set(); pintarTabla(); } };
   q('etq-buscar').oninput = pintarTabla;
   q('etq-por').onchange = pintarResumen;
   q('etq-todas').onchange = () => {
@@ -2526,6 +2571,9 @@ async function renderConfigEtiquetas(cont){
     formato: q('etq-formato').value, ancho: Math.max(30, parseInt(q('etq-ancho').value, 10) || 108),
     alto: Math.max(20, parseInt(q('etq-alto').value, 10) || 60), por: q('etq-por').value
   });
+  if(etqImpresas === null){
+    q('etq-nota').innerHTML = '<b style="color:var(--rojo)">Falta la tabla etiquetas_impresas en Supabase: se puede imprimir, pero no se recordará qué está impreso.</b>';
+  }
   pintarTabla();
 }
 
@@ -2576,6 +2624,17 @@ function imprimirEtiquetas(cfg){
     document.body.classList.remove('imprimiendo-etq');
     zona.remove(); estilo.remove();
     window.removeEventListener('afterprint', limpiar);
+    // el diálogo de impresión se cierre se imprima o no: se pregunta antes de marcar
+    setTimeout(async () => {
+      if(etqImpresas === null) return;
+      if(confirm(`¿Se imprimieron bien las etiquetas de ${sel.length} OT (${total} etiquetas)?\n\nAceptar las marca como impresas.`)){
+        const copias = {};
+        sel.forEach(o => { copias[etqClave(o)] = cfg.por === 'unidad' ? Math.max(1, Math.round(Number(o.cantidad))) : 1; });
+        await etqMarcar(sel, true, copias);
+        etqSeleccion = new Set();
+        if(window.__etqRepintar) window.__etqRepintar();
+      }
+    }, 400);
   };
   window.addEventListener('afterprint', limpiar);
   setTimeout(() => window.print(), 150);
