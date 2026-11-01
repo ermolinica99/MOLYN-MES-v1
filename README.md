@@ -1,0 +1,21 @@
+# Molyn MES
+
+MES de planificación y OEE (Kave Home Yecla): tres pantallas HTML sobre Supabase y un solver en Python.
+
+## Pantallas
+- `dashboard_direccion.html`: Dirección (Resumen, Planta, Planificación, Trazabilidad, Informe, Configuración).
+- `dashboard_estacion.html`: monitor de cada puesto de trabajo.
+- `tablet_operador.html`: tablet del operario (ciclos, paradas, retrabajos).
+
+Se sirven con un servidor estático local, por ejemplo `py -m http.server 8080` (o `iniciar_servidor_mes.bat`).
+
+## Scripts
+Necesitan las variables de entorno `SUPABASE_URL` y `SUPABASE_SERVICE_KEY` (service_role; nunca en el repositorio).
+
+- `conector_solver_db.py`: planificación semanal automática. `py conector_solver_db.py --semana 42 [--dry-run]`.
+- `generar_datos_demo.py`: datos de demostración (turnos y eventos marcados `DEMO`). `py generar_datos_demo.py` (resumen), `--aplicar`, `--borrar`.
+
+## Base de datos
+Las tablas nuevas nacen con RLS activado: hay que desactivarlo por tabla. Columnas añadidas recientemente:
+- `turnos_tipo.parada_programada_min` (comida, minutos).
+- `procesos.setup_estandar_seg` (setup estándar por proceso, segundos).

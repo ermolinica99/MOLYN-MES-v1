@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+datos_demo_ids.json
+ids_test_falso*.json
+*.bak
+# datos de producción y claves: nunca al repositorio
+*.xlsx
+.env
