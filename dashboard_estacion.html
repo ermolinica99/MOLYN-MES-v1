@@ -225,6 +225,10 @@ let estacion = JSON.parse(localStorage.getItem('dashboard_estacion') || 'null');
 
 let tiempoPorSkuProceso = {};   // `${sku_raiz}|${proceso_id}` -> tiempo_min
 let motivosPorId = {};          // id -> categoria
+let motivosAfecta = {};         // id -> 'disponibilidad' | 'rendimiento'
+// Mientras la columna motivos_parada.afecta_a no exista, CAMBIO DE PIEZA y RETRABAJO restan Rendimiento y el resto Disponibilidad
+const MOTIVOS_RENDIMIENTO_POR_DEFECTO = ['CAMBIO DE PIEZA', 'RETRABAJO'];
+const afectaRend = id => motivosAfecta[id] === 'rendimiento';
 let descripcionPorSku = {};     // sku_raiz -> descripcion
 let setupStdSeg = {};           // proceso_id -> segundos de setup estándar (null = sin definir)
 let procesoEstacion = null;     // proceso de esta estación
@@ -281,9 +285,9 @@ async function cargarCatalogos(){
   (procs || []).forEach(p => {
     setupStdSeg[p.id] = (p.setup_estandar_seg === null || p.setup_estandar_seg === undefined) ? null : Number(p.setup_estandar_seg);
   });
-  const [{ data: tiempos }, { data: motivos }, { data: metas }, { data: skus }] = await Promise.all([
+  const [{ data: tiempos }, { data: motivosBrutos, error: errMotivos }, { data: metas }, { data: skus }] = await Promise.all([
     sb.from('tiempos_operacion').select('sku_raiz, seq, proceso_id, tiempo_min').order('seq'),
-    sb.from('motivos_parada').select('id, categoria'),
+    sb.from('motivos_parada').select('id, categoria, afecta_a'),
     sb.from('metas').select('clave, valor'),
     sb.from('sku_raiz').select('sku_raiz, descripcion')
   ]);
@@ -292,7 +296,14 @@ async function cargarCatalogos(){
     const key = `${t.sku_raiz}|${t.proceso_id}`;
     if(!(key in tiempoPorSkuProceso)) tiempoPorSkuProceso[key] = t.tiempo_min;
   });
-  (motivos || []).forEach(m => { motivosPorId[m.id] = m.categoria; });
+  let motivos = motivosBrutos;
+  if(errMotivos){   // la columna afecta_a aún no existe
+    ({ data: motivos } = await sb.from('motivos_parada').select('id, categoria'));
+  }
+  (motivos || []).forEach(m => {
+    motivosPorId[m.id] = m.categoria;
+    motivosAfecta[m.id] = m.afecta_a || (MOTIVOS_RENDIMIENTO_POR_DEFECTO.includes(m.categoria) ? 'rendimiento' : 'disponibilidad');
+  });
   (metas || []).forEach(x => { metasConfig[x.clave] = x.valor; });
   (skus || []).forEach(s => { descripcionPorSku[s.sku_raiz] = s.descripcion; });
   cargaCatalogosHecha = true;
@@ -533,7 +544,15 @@ function calcularMetricas(turno, eventos){
   let cicloAbiertoOtNumero = null;
   let ultimaOtNumero = null;
   let paradaAbierta = null; // { motivoId, ts }
-  let tiempoParadaMin = 0;
+  let tiempoParadaMin = 0;          // paradas que restan Disponibilidad
+  let tiempoParadaTotalMin = 0;     // todas las paradas (sirven para el objetivo)
+  let tiempoRendMin = 0;            // paradas que restan Rendimiento (cambio de pieza, retrabajo)
+  let tiempoRetrabajoRealMin = 0;   // tiempo realmente perdido en retrabajo
+  const clasificarParada = (motivoId, cat, dur) => {
+    tiempoParadaTotalMin += dur;
+    if(afectaRend(motivoId)) tiempoRendMin += dur; else tiempoParadaMin += dur;
+    if(cat === 'RETRABAJO') tiempoRetrabajoRealMin += dur;
+  };
   const paradasPorCategoria = {}; // categoria -> { minutos, veces }
   let piezasBuenas = 0;
   let retrabajos = 0;
@@ -541,7 +560,6 @@ function calcularMetricas(turno, eventos){
   const stdMin = (stdSegProc === null || stdSegProc === undefined) ? null : stdSegProc / 60;
   let setupRealMin = 0;         // minutos reales de paradas de CAMBIO DE PIEZA
   let setupAcreditadoMin = 0;   // la parte de esas paradas que entra en el estándar (se descuenta del objetivo)
-  let tiempoRetrabajoMin = 0;   // tiempo estándar de las piezas que hubo que repetir
   let tiempoTeoricoMin = 0;
   let ultimoSkuProceso = null;
 
@@ -581,7 +599,6 @@ function calcularMetricas(turno, eventos){
     if(e.tipo_evento === 'retrabajo'){
       const nRetr = (e.cantidad_pza || 1);
       retrabajos += nRetr;
-      tiempoRetrabajoMin += nRetr * (tiempoPorSkuProceso[`${e.sku_raiz}|${e.proceso_id}`] || 0);
     }
     if(e.tipo_evento === 'parada_inicio'){
       paradaAbierta = { motivoId: e.motivo_parada_id, ts };
@@ -589,8 +606,8 @@ function calcularMetricas(turno, eventos){
     }
     if(e.tipo_evento === 'parada_fin' && paradaAbierta){
       const dur = (ts - paradaAbierta.ts) / 60000;
-      tiempoParadaMin += dur;
       const cat = motivosPorId[paradaAbierta.motivoId] || 'DESCONOCIDO';
+      clasificarParada(paradaAbierta.motivoId, cat, dur);
       if(!paradasPorCategoria[cat]) paradasPorCategoria[cat] = { minutos:0, veces:0 };
       paradasPorCategoria[cat].minutos += dur;
       paradasPorCategoria[cat].veces += 1;
@@ -607,8 +624,8 @@ function calcularMetricas(turno, eventos){
   let paradaAbiertaInfo = null;
   if(paradaAbierta){
     const durAbierta = (ahora - paradaAbierta.ts) / 60000;
-    tiempoParadaMin += durAbierta;
     const cat = motivosPorId[paradaAbierta.motivoId] || 'DESCONOCIDO';
+    clasificarParada(paradaAbierta.motivoId, cat, durAbierta);
     paradaAbiertaInfo = { categoria: cat, ts: paradaAbierta.ts };
     if(cat.toUpperCase().includes('CAMBIO DE PIEZA')){
       setupRealMin += durAbierta;
@@ -619,14 +636,14 @@ function calcularMetricas(turno, eventos){
   const tiempoDisponibleMin = Math.max(tiempoTurnoMin - tiempoParadaMin, 0.0001);
   const dispPct = Math.min((tiempoDisponibleMin / Math.max(tiempoTurnoMin, 0.0001)) * 100, 100);
   const rendPct = Math.min((tiempoTeoricoMin / tiempoDisponibleMin) * 100, 999);
-  const totalPiezasCalidad = piezasBuenas + retrabajos;
+  const totalPiezasCalidad = piezasBuenas;   // piezas terminadas; los retrabajos son un subconjunto de ellas
 
   // calidad: distinguimos si hay datos reales, si hay una pieza en curso sin terminar,
   // o si todavía no hay ninguna actividad
   let calidadEstado, calidadPct;
   if(totalPiezasCalidad > 0){
     calidadEstado = 'validada';
-    calidadPct = (piezasBuenas / totalPiezasCalidad) * 100;
+    calidadPct = Math.max(0, (piezasBuenas - retrabajos) / totalPiezasCalidad) * 100;
   } else if(cicloAbiertoTs){
     calidadEstado = 'pendiente';
     calidadPct = null;
@@ -648,8 +665,8 @@ function calcularMetricas(turno, eventos){
   // Objetivo: piezas completas que caben en el tiempo disponible. Con setup estándar definido, el
   // tiempo de cambio que pase del estándar no se descuenta, así que se nota como retraso.
   const tiempoObjetivoMin = stdMin === null
-    ? tiempoDisponibleMin
-    : Math.max(tiempoTurnoMin - (tiempoParadaMin - setupRealMin) - setupAcreditadoMin, 0);
+    ? Math.max(tiempoTurnoMin - tiempoParadaTotalMin, 0.0001)
+    : Math.max(tiempoTurnoMin - (tiempoParadaTotalMin - setupRealMin) - setupAcreditadoMin, 0);
   const objetivoHastaAhora = tiempoMinUltimaRef ? Math.floor(tiempoObjetivoMin / tiempoMinUltimaRef) : null;
   const metaPct = (objetivoHastaAhora && objetivoHastaAhora > 0) ? (piezasBuenas / objetivoHastaAhora) * 100 : null;
 
@@ -664,7 +681,7 @@ function calcularMetricas(turno, eventos){
   const ultimoSetup = cantidadSetup ? cambiosReales[cantidadSetup - 1] : null;
 
   return {
-    cicloAbiertoTs, paradaAbiertaInfo, piezasBuenas, retrabajos, tiempoRetrabajoMin,
+    cicloAbiertoTs, paradaAbiertaInfo, piezasBuenas, retrabajos, tiempoRetrabajoMin: tiempoRetrabajoRealMin,
     dispPct, rendPct, calidadPct, calidadEstado, retrabajoPct, oeePct,
     objetivoHastaAhora, metaPct, cantidadSetup, tiempoTotalSetupMin, ultimoSetup,
     mayoresParadas, tiempoBaseActual, referenciaEnCurso: cicloAbiertoSkuRaiz, ultimaReferencia: refAnterior,
@@ -823,7 +840,7 @@ function pintarDashboard(m){
       <div class="kpi ${m.retrabajoPct <= metasConfig.retrabajo ? 'ok' : (m.retrabajoPct <= metasConfig.retrabajo * 2.5 ? 'warn' : 'bad')}">
         <div class="fila"><span class="label">Retrabajo</span><span class="meta">meta ${metasConfig.retrabajo}%</span></div>
         <div class="valor">${m.retrabajos} uds</div>
-        <div class="sub">Tiempo: <b>${fmtMinutos(m.tiempoRetrabajoMin)}</b> · ${m.retrabajoPct.toFixed(1)}% de las piezas</div>
+        <div class="sub">Tiempo perdido: <b>${fmtMinutos(m.tiempoRetrabajoMin)}</b> · ${m.retrabajoPct.toFixed(1)}% de las piezas</div>
       </div>
       ${pintarCalidadKpi(m)}
       <div class="kpi full ${dispClase(m.oeePct, metasConfig.oee)}">

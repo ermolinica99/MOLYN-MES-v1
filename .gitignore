@@ -6,3 +6,4 @@ ids_test_falso*.json
 # datos de producción y claves: nunca al repositorio
 *.xlsx
 .env
+*.docx

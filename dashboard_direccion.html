@@ -820,6 +820,25 @@ function renderContenido(){
 /* ============ CATÁLOGOS COMPARTIDOS ============ */
 let tiempoPorSkuProceso = {};
 let motivosPorId = {};
+let motivosAfecta = {};   // id -> 'disponibilidad' | 'rendimiento'
+
+/* Un motivo resta Disponibilidad o resta Rendimiento (columna motivos_parada.afecta_a). Mientras esa columna
+   no exista, CAMBIO DE PIEZA y RETRABAJO van a Rendimiento y el resto a Disponibilidad. */
+const MOTIVOS_RENDIMIENTO_POR_DEFECTO = ['CAMBIO DE PIEZA', 'RETRABAJO'];
+function afectaRend(motivoId){
+  const a = motivosAfecta[motivoId];
+  return a === 'rendimiento';
+}
+function calidadPct(piezas, retrabajos){
+  // un retrabajo es una pieza ya terminada que salió mal a la primera
+  return piezas > 0 ? Math.max(0, (piezas - retrabajos) / piezas) * 100 : 100;
+}
+/* Suma el tiempo de una parada al factor que le toca */
+function acumularParada(acc, motivoId, dur){
+  if(afectaRend(motivoId)) acc.tiempoRendMin = (acc.tiempoRendMin || 0) + dur;
+  else acc.tiempoParadaMin += dur;
+  if(motivosPorId[motivoId] === 'RETRABAJO') acc.tiempoRetrabajoMin = (acc.tiempoRetrabajoMin || 0) + dur;
+}
 let catalogosCargados = false;
 let pausaPorTipo = {};    // turno_tipo_id -> minutos de parada programada (comida)
 let nominalPorTipo = {};  // turno_tipo_id -> minutos de duración del turno
@@ -849,16 +868,23 @@ async function cargarCatalogos(){
       nominalPorTipo[t.id] = (hf * 60 + mf) - (hi * 60 + mi);
     }
   });
-  const [tiempos, { data: motivos }] = await Promise.all([
+  const [tiempos, { data: motivosBrutos, error: errMotivos }] = await Promise.all([
     sbTodo(() => sb.from('tiempos_operacion').select('sku_raiz, seq, proceso_id, tiempo_min')
       .order('seq').order('sku_raiz').order('proceso_id')),
-    sb.from('motivos_parada').select('id, categoria')
+    sb.from('motivos_parada').select('id, categoria, afecta_a')
   ]);
   (tiempos || []).forEach(t => {
     const key = `${t.sku_raiz}|${t.proceso_id}`;
     if(!(key in tiempoPorSkuProceso)) tiempoPorSkuProceso[key] = t.tiempo_min;
   });
-  (motivos || []).forEach(m => { motivosPorId[m.id] = m.categoria; });
+  let motivos = motivosBrutos;
+  if(errMotivos){   // la columna afecta_a aún no existe
+    ({ data: motivos } = await sb.from('motivos_parada').select('id, categoria'));
+  }
+  (motivos || []).forEach(m => {
+    motivosPorId[m.id] = m.categoria;
+    motivosAfecta[m.id] = m.afecta_a || (MOTIVOS_RENDIMIENTO_POR_DEFECTO.includes(m.categoria) ? 'rendimiento' : 'disponibilidad');
+  });
   catalogosCargados = true;
 }
 
@@ -952,8 +978,8 @@ let zonaFiltroResumenId = null;
 let entidadResumenId = null;   // puesto o trabajador seleccionado en la tabla (filtra todo el Resumen)
 let ultimoResumen = null;      // últimos datos calculados, para repintar al seleccionar sin recargar
 
-function sumarParada(dest, cat, dur){
-  if(!dest[cat]) dest[cat] = { minutos:0, veces:0 };
+function sumarParada(dest, cat, dur, rend){
+  if(!dest[cat]) dest[cat] = { minutos:0, veces:0, rend: !!rend };
   dest[cat].minutos += dur; dest[cat].veces += 1;
 }
 
@@ -1121,7 +1147,7 @@ async function cargarYPintarResumen(){
 
   const porEntidad = {};
   entidadesFiltradas.forEach(en => {
-    porEntidad[en.id] = { entidad:en, tiempoTurnoMin:0, tiempoParadaMin:0, piezasBuenas:0, retrabajos:0, tiempoTeoricoMin:0 };
+    porEntidad[en.id] = { entidad:en, tiempoTurnoMin:0, tiempoParadaMin:0, tiempoRendMin:0, tiempoRetrabajoMin:0, piezasBuenas:0, retrabajos:0, tiempoTeoricoMin:0 };
   });
 
   const paradasGlobales = {};
@@ -1149,20 +1175,20 @@ async function cargarYPintarResumen(){
       if(e.tipo_evento === 'parada_inicio') paradaAbierta = { motivoId: e.motivo_parada_id, ts };
       if(e.tipo_evento === 'parada_fin' && paradaAbierta){
         const dur = (ts - paradaAbierta.ts) / 60000;
-        acc.tiempoParadaMin += dur;
+        acumularParada(acc, paradaAbierta.motivoId, dur);
         const cat = motivosPorId[paradaAbierta.motivoId] || 'DESCONOCIDO';
-        sumarParada(paradasGlobales, cat, dur);
-        sumarParada(paradasPorEntidad[turno[campoDimension]] = paradasPorEntidad[turno[campoDimension]] || {}, cat, dur);
+        sumarParada(paradasGlobales, cat, dur, afectaRend(paradaAbierta.motivoId));
+        sumarParada(paradasPorEntidad[turno[campoDimension]] = paradasPorEntidad[turno[campoDimension]] || {}, cat, dur, afectaRend(paradaAbierta.motivoId));
         paradaAbierta = null;
       }
     });
     if(paradaAbierta){
       const dur = (finMs - paradaAbierta.ts) / 60000;
       if(dur > 0){
-        acc.tiempoParadaMin += dur;
+        acumularParada(acc, paradaAbierta.motivoId, dur);
         const cat = motivosPorId[paradaAbierta.motivoId] || 'DESCONOCIDO';
-        sumarParada(paradasGlobales, cat, dur);
-        sumarParada(paradasPorEntidad[turno[campoDimension]] = paradasPorEntidad[turno[campoDimension]] || {}, cat, dur);
+        sumarParada(paradasGlobales, cat, dur, afectaRend(paradaAbierta.motivoId));
+        sumarParada(paradasPorEntidad[turno[campoDimension]] = paradasPorEntidad[turno[campoDimension]] || {}, cat, dur, afectaRend(paradaAbierta.motivoId));
       }
     }
   });
@@ -1201,7 +1227,7 @@ function pintarResumen(porEntidad, paradasGlobales, estadoPorEntidad, porTrabaja
   const tTurno = m.tTurno, tParada = m.tParada, piezas = m.piezas, retrabajos = m.retrab, tTeorico = m.tTeorico;
   const tDisponible = Math.max(tTurno - tParada, 0.0001);
   const dispPct = m.disp, rendPct = m.rend, calidadPct = m.cal, oeePct = m.oee;
-  const totalCalidad = piezas + retrabajos;
+  const totalCalidad = piezas;
 
   const mayores = Object.entries(paradasGlobales).sort((a,b)=>b[1].minutos-a[1].minutos).slice(0,5);
   const maxMin = mayores.length ? mayores[0][1].minutos : 1;
@@ -1210,7 +1236,8 @@ function pintarResumen(porEntidad, paradasGlobales, estadoPorEntidad, porTrabaja
   const cabeceraExtra = porTrabajador ? 'Código' : 'Sección';
 
   const totalParadaMin = Object.values(paradasGlobales).reduce((s,d)=>s+d.minutos, 0);
-  const vecesParada = Object.values(paradasGlobales).reduce((s,d)=>s+d.veces, 0);
+  const vecesParada = Object.values(paradasGlobales).filter(d => !d.rend).reduce((s,d)=>s+d.veces, 0);
+  const vecesParadaTotal = Object.values(paradasGlobales).reduce((s,d)=>s+d.veces, 0);
   const CIRC = 2 * Math.PI * 61;
   const arcoOee = Math.min(oeePct, 100) / 100 * CIRC;
   const colorArco = oeePct >= 65 ? '#3DDC84' : oeePct >= 40 ? '#F5C24B' : '#FF6C86';
@@ -1275,7 +1302,7 @@ function pintarResumen(porEntidad, paradasGlobales, estadoPorEntidad, porTrabaja
             <span class="nombre">Calidad</span>
             <span class="cifra">${totalCalidad>0?calidadPct.toFixed(1)+'%':'—'}</span>
             <span class="medida"><i style="width:${Math.min(calidadPct,100).toFixed(0)}%"></i></span>
-            <span class="pie">${retrabajos} retrabajos sobre ${totalCalidad} piezas</span>
+            <span class="pie">${retrabajos} piezas retrabajadas sobre ${totalCalidad} terminadas</span>
           </div>
         </div>
       </div>
@@ -1286,7 +1313,7 @@ function pintarResumen(porEntidad, paradasGlobales, estadoPorEntidad, porTrabaja
         ${mayores.length ? `
           <div class="paradas-total">
             <span class="n">${fmtCron(totalParadaMin)}</span>
-            <span class="t">${vecesParada} paradas<br>en el periodo</span>
+            <span class="t">${vecesParadaTotal} paradas<br>en el periodo</span>
           </div>
           ${mayores.map(([cat,d], i) => `
           <div class="parada-fila">
@@ -1297,7 +1324,7 @@ function pintarResumen(porEntidad, paradasGlobales, estadoPorEntidad, porTrabaja
                 <span class="dur">${fmtCron(d.minutos)}</span>
               </div>
               <span class="parada-medida"><i style="width:${(d.minutos/maxMin*100).toFixed(0)}%"></i></span>
-              <span class="meta">${d.veces} paradas · ${totalParadaMin>0?(d.minutos/totalParadaMin*100).toFixed(0):0}% del total · ${fmtCron(d.minutos/d.veces)} de media</span>
+              <span class="meta">${d.veces} paradas · ${totalParadaMin>0?(d.minutos/totalParadaMin*100).toFixed(0):0}% del total · ${fmtCron(d.minutos/d.veces)} de media · resta ${d.rend ? 'Rendimiento' : 'Disponibilidad'}</span>
             </div>
           </div>`).join('')}` : `<div class="vacio">Sin paradas en este periodo</div>`}
       </div>
@@ -1327,8 +1354,8 @@ function filaEntidadHtml(f, estado, porTrabajador, seleccionada){
   const tDisp = Math.max(f.tiempoTurnoMin - f.tiempoParadaMin, 0.0001);
   const disp = f.tiempoTurnoMin > 0 ? Math.min((tDisp/f.tiempoTurnoMin)*100,100) : 0;
   const rend = tDisp > 0 && f.tiempoTeoricoMin > 0 ? Math.min((f.tiempoTeoricoMin/tDisp)*100,999) : 0;
-  const totalCal = f.piezasBuenas + f.retrabajos;
-  const calidad = totalCal > 0 ? (f.piezasBuenas/totalCal)*100 : 100;
+  const totalCal = f.piezasBuenas;   // piezas terminadas; los retrabajos son un subconjunto de ellas
+  const calidad = calidadPct(f.piezasBuenas, f.retrabajos);
   const oee = (disp*rend*calidad)/10000;
   const est = estado || { estado:'sin_turno' };
   const etiquetaEstado = {
@@ -1426,7 +1453,7 @@ async function cargarDatosInforme(){
     const ini = new Date(t.hora_inicio).getTime();
     const fin = t.hora_fin ? new Date(t.hora_fin).getTime() : ahoraMs;
     const a = { turno: t, inicio: ini, minTurno: minutosTurnoEfectivos(t, ini, fin),
-                parada: 0, buenas: 0, retr: 0, teorico: 0, ciclos: [], paradas: [] };
+                parada: 0, paradaRend: 0, retrReal: 0, buenas: 0, retr: 0, teorico: 0, ciclos: [], paradas: [] };
     let paradaIni = null, paradaMotivo = null, cicloIni = null;
     (porTurno[t.id] || []).forEach(e => {
       const ts = new Date(e.ts).getTime();
@@ -1445,15 +1472,17 @@ async function cargarDatosInforme(){
       else if(e.tipo_evento === 'parada_inicio'){ paradaIni = ts; paradaMotivo = e.motivo_parada_id; }
       else if(e.tipo_evento === 'parada_fin' && paradaIni !== null){
         const dur = (ts - paradaIni) / 60000;
-        a.parada += dur;
-        a.paradas.push({ cat: motivosPorId[paradaMotivo] || 'DESCONOCIDO', min: dur });
+        if(afectaRend(paradaMotivo)) a.paradaRend += dur; else a.parada += dur;
+        if(motivosPorId[paradaMotivo] === 'RETRABAJO') a.retrReal += dur;
+        a.paradas.push({ cat: motivosPorId[paradaMotivo] || 'DESCONOCIDO', min: dur, rend: afectaRend(paradaMotivo) });
         paradaIni = null;
       }
     });
     if(paradaIni !== null){
       const dur = Math.max(fin - paradaIni, 0) / 60000;
-      a.parada += dur;
-      a.paradas.push({ cat: motivosPorId[paradaMotivo] || 'DESCONOCIDO', min: dur });
+      if(afectaRend(paradaMotivo)) a.paradaRend += dur; else a.parada += dur;
+      if(motivosPorId[paradaMotivo] === 'RETRABAJO') a.retrReal += dur;
+      a.paradas.push({ cat: motivosPorId[paradaMotivo] || 'DESCONOCIDO', min: dur, rend: afectaRend(paradaMotivo) });
     }
     return a;
   });
@@ -1583,7 +1612,7 @@ function pintarInforme(cont){
     titulo: f.z.titulo, ids: new Set(estacionesDeZona(f.z.id, zonas, estaciones).map(e => e.id)) }));
   const motivosP = {};
   statsP.forEach(a => a.paradas.forEach(pa => {
-    const m = motivosP[pa.cat] = motivosP[pa.cat] || { min: 0, veces: 0, zonas: {} };
+    const m = motivosP[pa.cat] = motivosP[pa.cat] || { min: 0, veces: 0, zonas: {}, rend: pa.rend };
     m.min += pa.min; m.veces++;
     const z = zonasNivel1.find(zz => zz.ids.has(a.turno.estacion_id));
     if(z) m.zonas[z.titulo] = (m.zonas[z.titulo] || 0) + pa.min;
@@ -1595,14 +1624,14 @@ function pintarInforme(cont){
   const htmlMotivos = listaMotivos.length ? listaMotivos.map(([cat, m], i) => {
     const zTop = Object.entries(m.zonas).sort((a, b) => b[1] - a[1])[0];
     return `<tr>
-      <td class="num">${i + 1}</td><td><b>${cat}</b></td>
+      <td class="num">${i + 1}</td><td><b>${cat}</b></td><td>${m.rend ? 'Rendimiento' : 'Disponibilidad'}</td>
       <td><span class="inf-bar" style="width:140px;"><i style="width:${(m.min / maxMotivo * 100).toFixed(0)}%;background:var(--rojo)"></i></span></td>
       <td class="num">${fmtHorasMin(m.min)}</td><td class="num">${m.veces}</td>
       <td class="num">${fmtCron(m.min / m.veces)}</td>
       <td class="num">${totalParadaInf > 0 ? (m.min / totalParadaInf * 100).toFixed(1) : 0}%</td>
       <td>${zTop ? `${zTop[0]} <span style="color:var(--ink-suave)">(${fmtHorasMin(zTop[1])})</span>` : '—'}</td>
     </tr>`;
-  }).join('') : `<tr><td colspan="8" class="vacio">Sin paradas registradas en este periodo</td></tr>`;
+  }).join('') : `<tr><td colspan="9" class="vacio">Sin paradas registradas en este periodo</td></tr>`;
 
   const ahoraTxt = new Date().toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   cont.innerHTML = `
@@ -1634,10 +1663,12 @@ function pintarInforme(cont){
 
     <div class="panel">
       <h2>Motivos de parada</h2>
-      <p class="inf-nota">${fmtHorasMin(totalParadaInf)} de parada sobre ${fmtHorasMin(mP.tTurno)} de turno efectivo
-        (${mP.tTurno > 0 ? (totalParadaInf / mP.tTurno * 100).toFixed(1) : 0}%). Se muestran los 8 motivos con más tiempo y la zona donde más se pierde por cada uno.</p>
+      <p class="inf-nota">Sobre ${fmtHorasMin(mP.tTurno)} de turno efectivo: <b>${fmtHorasMin(mP.tParada)}</b> restan Disponibilidad
+        (${mP.tTurno > 0 ? (mP.tParada / mP.tTurno * 100).toFixed(1) : 0}%) y <b>${fmtHorasMin(Math.max(totalParadaInf - mP.tParada, 0))}</b> restan Rendimiento
+        (cambio de pieza y retrabajo). Tiempo perdido en retrabajo: <b>${fmtHorasMin((motivosP['RETRABAJO'] || { min: 0 }).min)}</b>.
+        Se muestran los 8 motivos con más tiempo y la zona donde más se pierde por cada uno.</p>
       <table>
-        <thead><tr><th>#</th><th>Motivo</th><th></th><th>Tiempo</th><th>Paradas</th><th>Media</th><th>% del total</th><th>Zona más afectada</th></tr></thead>
+        <thead><tr><th>#</th><th>Motivo</th><th>Resta</th><th></th><th>Tiempo</th><th>Paradas</th><th>Media</th><th>% del total</th><th>Zona más afectada</th></tr></thead>
         <tbody>${htmlMotivos}</tbody>
       </table>
     </div>
@@ -1754,8 +1785,8 @@ function metricasEstacion(f){
   const tDisp = Math.max(f.tiempoTurnoMin - f.tiempoParadaMin, 0.0001);
   const disp = f.tiempoTurnoMin > 0 ? Math.min((tDisp/f.tiempoTurnoMin)*100,100) : 0;
   const rend = tDisp > 0 && f.tiempoTeoricoMin > 0 ? Math.min((f.tiempoTeoricoMin/tDisp)*100,999) : 0;
-  const totalCal = f.piezasBuenas + f.retrabajos;
-  const calidad = totalCal > 0 ? (f.piezasBuenas/totalCal)*100 : 100;
+  const totalCal = f.piezasBuenas;   // piezas terminadas; los retrabajos son un subconjunto de ellas
+  const calidad = calidadPct(f.piezasBuenas, f.retrabajos);
   return { disp, rend, calidad, oee: (disp*rend*calidad)/10000, conTurno: f.tiempoTurnoMin > 0 };
 }
 
@@ -1797,18 +1828,18 @@ function estacionesDeZona(zonaId, zonas, estaciones){
 /* Agrega un conjunto de filas de métricas (las que produce cada porX en Resumen/Planta)
    en un único bloque de disponibilidad/rendimiento/calidad/OEE. */
 function agregarMetricas(filas){
-  let tTurno=0, tParada=0, tTeorico=0, piezas=0, retrab=0;
+  let tTurno=0, tParada=0, tTeorico=0, piezas=0, retrab=0, tRend=0, tRetr=0;
   (filas || []).forEach(f => {
     tTurno += f.tiempoTurnoMin; tParada += f.tiempoParadaMin; tTeorico += f.tiempoTeoricoMin;
     piezas += f.piezasBuenas; retrab += f.retrabajos;
+    tRend += f.tiempoRendMin || 0; tRetr += f.tiempoRetrabajoMin || 0;
   });
   const tDisp = Math.max(tTurno - tParada, 0.0001);
   const disp = tTurno > 0 ? Math.min((tDisp/tTurno)*100,100) : 0;
   const rend = tDisp > 0 && tTeorico > 0 ? Math.min((tTeorico/tDisp)*100,999) : 0;
-  const totalCal = piezas + retrab;
-  const cal = totalCal > 0 ? (piezas/totalCal)*100 : 100;
+  const cal = calidadPct(piezas, retrab);
   const oee = (disp*rend*cal)/10000;
-  return { tTurno, tParada, tTeorico, piezas, retrab, disp, rend, cal, oee, conTurno: tTurno > 0 };
+  return { tTurno, tParada, tRend, tRetr, tTeorico, piezas, retrab, disp, rend, cal, oee, conTurno: tTurno > 0 };
 }
 
 function arrancarCronometrosPlanta(){
@@ -1952,7 +1983,7 @@ async function renderPlanta(cont){
 
   const porEstacion = {};
   (estaciones || []).forEach(es => {
-    porEstacion[es.id] = { estacion:es, tiempoTurnoMin:0, tiempoParadaMin:0, piezasBuenas:0, retrabajos:0, tiempoTeoricoMin:0 };
+    porEstacion[es.id] = { estacion:es, tiempoTurnoMin:0, tiempoParadaMin:0, tiempoRendMin:0, tiempoRetrabajoMin:0, piezasBuenas:0, retrabajos:0, tiempoTeoricoMin:0 };
   });
   const finRangoMs = Math.min(Date.now(), hasta.getTime());
 
@@ -1974,15 +2005,15 @@ async function renderPlanta(cont){
         if(tMin) acc.tiempoTeoricoMin += tMin;
       }
       if(e.tipo_evento === 'retrabajo') acc.retrabajos += (e.cantidad_pza || 1);
-      if(e.tipo_evento === 'parada_inicio') paradaAbierta = { ts };
+      if(e.tipo_evento === 'parada_inicio') paradaAbierta = { ts, motivoId: e.motivo_parada_id };
       if(e.tipo_evento === 'parada_fin' && paradaAbierta){
-        acc.tiempoParadaMin += (ts - paradaAbierta.ts) / 60000;
+        acumularParada(acc, paradaAbierta.motivoId, (ts - paradaAbierta.ts) / 60000);
         paradaAbierta = null;
       }
     });
     if(paradaAbierta){
       const dur = (finMs - paradaAbierta.ts) / 60000;
-      if(dur > 0) acc.tiempoParadaMin += dur;
+      if(dur > 0) acumularParada(acc, paradaAbierta.motivoId, dur);
     }
   });
 
@@ -2142,8 +2173,8 @@ async function pintarDetallePlanta(f, est){
   const tDisp = Math.max(f.tiempoTurnoMin - f.tiempoParadaMin, 0.0001);
   const disp = f.tiempoTurnoMin > 0 ? Math.min((tDisp/f.tiempoTurnoMin)*100,100) : 0;
   const rend = tDisp > 0 && f.tiempoTeoricoMin > 0 ? Math.min((f.tiempoTeoricoMin/tDisp)*100,999) : 0;
-  const totalCal = f.piezasBuenas + f.retrabajos;
-  const calidad = totalCal > 0 ? (f.piezasBuenas/totalCal)*100 : 100;
+  const totalCal = f.piezasBuenas;   // piezas terminadas; los retrabajos son un subconjunto de ellas
+  const calidad = calidadPct(f.piezasBuenas, f.retrabajos);
   const oee = (disp*rend*calidad)/10000;
 
   const etiquetaEstado = {
@@ -2318,27 +2349,38 @@ async function renderConfigMotivos(cont){
     <div class="panel">
       <h2>Motivos de parada</h2>
       <table>
-        <thead><tr><th>Categoría</th><th>Subtipo</th><th>Requiere comentario</th><th></th></tr></thead>
+        <thead><tr><th>Categoría</th><th>Subtipo</th><th>Requiere comentario</th><th>Resta</th><th></th></tr></thead>
         <tbody>${(motivos||[]).length ? motivos.map(m => `
           <tr>
             <td>${m.categoria}</td>
             <td>${m.subtipo || '—'}</td>
             <td>${m.requiere_comentario ? 'Sí' : 'No'}</td>
+            <td><select data-afecta="${m.id}" style="padding:6px 8px;font-size:12.5px;">
+              <option value="disponibilidad" ${(m.afecta_a || (MOTIVOS_RENDIMIENTO_POR_DEFECTO.includes(m.categoria) ? 'rendimiento' : 'disponibilidad')) === 'disponibilidad' ? 'selected' : ''}>Disponibilidad</option>
+              <option value="rendimiento" ${(m.afecta_a || (MOTIVOS_RENDIMIENTO_POR_DEFECTO.includes(m.categoria) ? 'rendimiento' : 'disponibilidad')) === 'rendimiento' ? 'selected' : ''}>Rendimiento</option></select></td>
             <td><button class="btn-moderno" data-borrar="${m.id}">Eliminar</button></td>
           </tr>
-        `).join('') : `<tr><td colspan="4" class="vacio">Sin motivos todavía</td></tr>`}</tbody>
+        `).join('') : `<tr><td colspan="5" class="vacio">Sin motivos todavía</td></tr>`}</tbody>
       </table>
     </div>
     <div class="panel">
       <h2>Añadir motivo</h2>
-      <div class="campo-config" style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:end;">
+      <div class="campo-config" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:end;">
         <div><label>Categoría</label><input id="mp-categoria" type="text" placeholder="ej. AVERÍA MÁQUINA"></div>
+        <div><label>Resta</label><select id="mp-afecta"><option value="disponibilidad" selected>Disponibilidad (parada)</option><option value="rendimiento">Rendimiento (trabajo sin valor)</option></select></div>
         <div><label>Subtipo (opcional)</label><input id="mp-subtipo" type="text"></div>
         <div><label><input id="mp-comentario" type="checkbox">Requiere comentario</label></div>
       </div>
       <button class="btn-moderno primario" id="btn-add-motivo" style="margin-top:16px;">+ Añadir</button>
     </div>
   `;
+  cont.querySelectorAll('[data-afecta]').forEach(sel => {
+    sel.onchange = async () => {
+      const { error } = await sb.from('motivos_parada').update({ afecta_a: sel.value }).eq('id', sel.dataset.afecta);
+      if(error){ alert('Error (¿has ejecutado el SQL de afecta_a?): ' + error.message); return; }
+      motivosAfecta[sel.dataset.afecta] = sel.value;
+    };
+  });
   cont.querySelectorAll('[data-borrar]').forEach(b => {
     b.onclick = async () => {
       if(!confirm('¿Eliminar este motivo?')) return;
@@ -2352,7 +2394,7 @@ async function renderConfigMotivos(cont){
     if(!categoria){ alert('Ponle una categoría.'); return; }
     const subtipo = document.getElementById('mp-subtipo').value.trim() || null;
     const requiereComentario = document.getElementById('mp-comentario').checked;
-    const { error } = await sb.from('motivos_parada').insert({ categoria, subtipo, requiere_comentario: requiereComentario });
+    const { error } = await sb.from('motivos_parada').insert({ categoria, subtipo, requiere_comentario: requiereComentario, afecta_a: document.getElementById('mp-afecta').value });
     if(error){ alert('Error: ' + error.message); return; }
     renderConfigMotivos(cont);
   };

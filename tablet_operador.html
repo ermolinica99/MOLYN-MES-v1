@@ -521,22 +521,7 @@ async function renderProduccion(){
   pintarVistaCiclo();
 
   document.getElementById('btn-parar').onclick = iniciarParada;
-  document.getElementById('btn-retrabajo').onclick = async () => {
-    const { error } = await sb.from('eventos_produccion').insert({
-      estacion_id: state.estacion.id,
-      empleado_id: state.turno.empleado_id,
-      turno_id: state.turno.turno_id,
-      sku_raiz: state.turno.sku_raiz,
-      proceso_id: state.estacion.proceso_id,
-      tipo_evento: 'retrabajo',
-      cantidad_pza: 1,
-      ot_numero: state.turno.ot ? state.turno.ot.numero_ot : null
-    });
-    if(error){ toast('Error: ' + error.message); return; }
-    state.retrabajosTurno++;
-    document.getElementById('stat-retrabajos').textContent = state.retrabajosTurno;
-    toast('Retrabajo registrado');
-  };
+  document.getElementById('btn-retrabajo').onclick = iniciarRetrabajo;
 
   document.getElementById('btn-finalizar-turno').onclick = async () => {
     if(!confirm('¿Finalizar el turno actual?')) return;
@@ -605,12 +590,14 @@ function pintarVistaCiclo(){
       }, 1000);
       return;
     }
-    cronLabel.textContent = state.paradaActiva.categoria ? ('Parada · ' + state.paradaActiva.categoria) : 'Parada · sin motivo';
+    cronLabel.textContent = state.paradaActiva.categoria === 'RETRABAJO' ? 'Retrabajo en curso'
+      : state.paradaActiva.categoria ? ('Parada · ' + state.paradaActiva.categoria) : 'Parada · sin motivo';
     if(state.paradaActiva.categoria){
+      const esRetrabajo = state.paradaActiva.categoria === 'RETRABAJO';
       cont.innerHTML = `
-        <div class="subtitulo">PARADA EN CURSO</div>
+        <div class="subtitulo">${esRetrabajo ? 'RETRABAJO EN CURSO' : 'PARADA EN CURSO'}</div>
         <div class="timer-grande" id="cron-parada">00:00</div>
-        <button class="btn btn-verde btn-grande" id="btn-reanudar">Reanudar</button>
+        <button class="btn btn-verde btn-grande" id="btn-reanudar">${esRetrabajo ? 'Terminar retrabajo' : 'Reanudar'}</button>
       `;
       document.getElementById('btn-reanudar').onclick = reanudarProduccion;
     } else {
@@ -1091,6 +1078,39 @@ async function finalizarPieza(){
   pintarVistaCiclo();
 }
 
+/* ============ RETRABAJO: cuenta la pieza y mide el tiempo que se tarda ============ */
+// Se guarda como un evento "retrabajo" (la pieza) y una parada con el motivo RETRABAJO (el tiempo).
+// Ese tiempo resta Rendimiento, no Disponibilidad (columna motivos_parada.afecta_a).
+async function motivoIdPorCategoria(categoria){
+  const { data } = await sb.from('motivos_parada').select('id').eq('categoria', categoria).limit(1);
+  return (data && data.length) ? data[0].id : null;
+}
+
+async function iniciarRetrabajo(){
+  const base = {
+    estacion_id: state.estacion.id,
+    empleado_id: state.turno.empleado_id,
+    turno_id: state.turno.turno_id,
+    sku_raiz: state.turno.sku_raiz,
+    proceso_id: state.estacion.proceso_id,
+    ot_numero: state.turno.ot ? state.turno.ot.numero_ot : null
+  };
+  const { error } = await sb.from('eventos_produccion').insert({ ...base, tipo_evento: 'retrabajo', cantidad_pza: 1 });
+  if(error){ toast('Error: ' + error.message); return; }
+  state.retrabajosTurno++;
+  const stat = document.getElementById('stat-retrabajos');
+  if(stat) stat.textContent = state.retrabajosTurno;
+
+  const motivoId = await motivoIdPorCategoria('RETRABAJO');
+  if(!motivoId){ toast('Retrabajo registrado (falta el motivo RETRABAJO para medir el tiempo)'); return; }
+  const { data, error: e2 } = await sb.from('eventos_produccion')
+    .insert({ ...base, tipo_evento: 'parada_inicio', motivo_parada_id: motivoId }).select('id').single();
+  if(e2){ toast('Retrabajo registrado, pero no se pudo iniciar el cronómetro: ' + e2.message); return; }
+  state.paradaActiva = { id: data.id, motivo_id: motivoId, categoria: 'RETRABAJO', ts_inicio: Date.now() };
+  toast('Retrabajo registrado: cronómetro en marcha');
+  pintarVistaCiclo();
+}
+
 /* ============ PARADA: arranca al instante, el motivo se asigna después ============ */
 async function iniciarParada(){
   const { data, error } = await sb.from('eventos_produccion').insert({
@@ -1123,6 +1143,7 @@ async function renderMotivosParada(cont){
   const { data: motivos, error } = await sb.from('motivos_parada')
     .select('id, categoria, subtipo, requiere_comentario')
     .neq('categoria', 'CAMBIO DE PIEZA')
+    .neq('categoria', 'RETRABAJO')    // el retrabajo tiene su propio botón (con cronómetro)
     .order('id');
   if(error){ cont.innerHTML = `<p style="color:var(--rojo)">Error: ${error.message}</p>`; return; }
 
