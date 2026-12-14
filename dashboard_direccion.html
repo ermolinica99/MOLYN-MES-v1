@@ -729,6 +729,7 @@
 </style>
 <link rel="stylesheet" href="estilo.css">
 <script src="estilo.js"></script>
+<script src="vendor/qrcode.js"></script>
 </head>
 <body class="p-direccion">
 <div id="app">
@@ -2272,6 +2273,7 @@ async function renderConfiguracion(cont){
       <button data-tab="ordenes">Órdenes (OT)</button>
       <button data-tab="descripciones">Nombres de artículos</button>
       <button data-tab="etiquetas">Etiquetas</button>
+      <button data-tab="qr">QR de puestos</button>
       ${esSuperadmin ? '<button data-tab="cuentas">Cuentas</button>' : ''}
       <button data-tab="miclave">Mi contraseña</button>
     </div>
@@ -2296,6 +2298,7 @@ function pintarTabConfig(){
   if(configTab === 'ordenes') return renderConfigOrdenes(cuerpo);
   if(configTab === 'descripciones') return renderConfigDescripciones(cuerpo);
   if(configTab === 'etiquetas') return renderConfigEtiquetas(cuerpo);
+  if(configTab === 'qr') return renderConfigQR(cuerpo);
   if(configTab === 'cuentas') return renderConfigCuentas(cuerpo);
   if(configTab === 'miclave') return renderConfigMiClave(cuerpo);
 }
@@ -2859,6 +2862,80 @@ function cajaContrasena(titulo, email, password){
         <button class="btn-moderno" id="btn-copiar-pass" style="margin-left:8px;">Copiar</button></p>
       <p style="margin:6px 0;color:#6C6C66;font-size:13px;">Se muestra una sola vez. Pásasela a la persona por un canal seguro; después puede cambiarla en Configuración → Mi contraseña.</p>
     </div>`;
+}
+
+
+/* ============ CONFIGURACIÓN: QR DE PUESTOS ============ */
+/* Un QR por puesto con la dirección del monitor o de la tablet (?est=CODIGO). Al abrirlo con la cámara del móvil
+   —o al escanearlo desde "Configurar esta pantalla"— la pantalla queda configurada para ese puesto. */
+let qrSeleccion = null;
+async function renderConfigQR(cont){
+  cont.innerHTML = `<div class="vacio">Cargando puestos...</div>`;
+  const { data: ests, error } = await sb.from('estaciones').select('id, codigo, seccion').eq('activa', true).order('codigo');
+  if(error){ cont.innerHTML = `<div class="panel"><div class="vacio">Error: ${escHtml(error.message)}</div></div>`; return; }
+  if(!qrSeleccion) qrSeleccion = new Set(ests.map(e => e.codigo));
+  const urlDe = (codigo, destino) => new URL(destino === 'tablet' ? 'tablet_operador.html' : 'dashboard_estacion.html', location.href).href.split('?')[0].split('#')[0] + '?est=' + encodeURIComponent(codigo);
+  const svgQr = url => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ scalable:true, cellSize:4, margin:0 }); };
+
+  cont.innerHTML = `
+    <div class="panel">
+      <h2>QR de puestos</h2>
+      <p style="font-size:13px;color:var(--ink-suave);line-height:1.6;max-width:70ch;">
+        Cada QR configura una pantalla automáticamente: al abrirlo con la cámara del móvil, o al pulsar
+        «Escanear QR» en la pantalla «Configurar esta pantalla» del monitor o de la tablet, esa pantalla queda fijada al puesto.
+        Imprime la hoja y pega cada QR en su puesto.
+      </p>
+      <div class="etq-opciones">
+        <div><label>Para</label>
+          <select id="qr-destino"><option value="monitor">Monitor de estación</option><option value="tablet">Tablet del operario</option></select></div>
+        <div style="display:flex;gap:8px;align-items:end;">
+          <button class="btn-moderno" id="qr-todos">Marcar todos</button>
+          <button class="btn-moderno" id="qr-ninguno">Ninguno</button>
+          <button class="btn-moderno primario" id="qr-imprimir">Imprimir hoja</button>
+        </div>
+      </div>
+      <div class="qr-rejilla" id="qr-rejilla"></div>
+    </div>`;
+
+  const rejilla = document.getElementById('qr-rejilla');
+  const pinta = () => {
+    const destino = document.getElementById('qr-destino').value;
+    rejilla.innerHTML = ests.map(e => `
+      <label class="qr-tarjeta ${qrSeleccion.has(e.codigo) ? 'sel' : ''}">
+        <input type="checkbox" data-c="${escHtml(e.codigo)}" ${qrSeleccion.has(e.codigo) ? 'checked' : ''}>
+        <div class="qr-img">${svgQr(urlDe(e.codigo, destino))}</div>
+        <b>${escHtml(e.codigo)}</b><span>${escHtml(e.seccion || '')}</span>
+      </label>`).join('') || '<div class="vacio">No hay puestos activos</div>';
+    rejilla.querySelectorAll('input').forEach(i => i.onchange = () => {
+      i.checked ? qrSeleccion.add(i.dataset.c) : qrSeleccion.delete(i.dataset.c);
+      i.closest('.qr-tarjeta').classList.toggle('sel', i.checked);
+    });
+  };
+  pinta();
+  document.getElementById('qr-destino').onchange = pinta;
+  document.getElementById('qr-todos').onclick = () => { qrSeleccion = new Set(ests.map(e => e.codigo)); pinta(); };
+  document.getElementById('qr-ninguno').onclick = () => { qrSeleccion = new Set(); pinta(); };
+  document.getElementById('qr-imprimir').onclick = () => {
+    const destino = document.getElementById('qr-destino').value;
+    const sel = ests.filter(e => qrSeleccion.has(e.codigo));
+    if(!sel.length){ alert('Marca al menos un puesto.'); return; }
+    const zona = document.createElement('div');
+    zona.id = 'zona-etiquetas'; zona.className = 'modo-a4';
+    zona.innerHTML = sel.map(e => `
+      <div class="etq" style="width:62mm;height:78mm;align-items:center;text-align:center;justify-content:space-between;">
+        <div style="font-size:9pt;letter-spacing:.12em;font-weight:700;">${destino === 'tablet' ? 'TABLET' : 'MONITOR'}</div>
+        <div style="width:46mm;height:46mm;">${svgQr(urlDe(e.codigo, destino))}</div>
+        <div style="font-size:15pt;font-weight:700;">${escHtml(e.codigo)}</div>
+        <div style="font-size:8pt;color:#555;">Escanea para configurar esta pantalla</div>
+      </div>`).join('');
+    const estilo = document.createElement('style');
+    estilo.id = 'estilo-pagina-etq'; estilo.textContent = '@page{ size:A4; margin:10mm; }';
+    document.head.appendChild(estilo); document.body.appendChild(zona);
+    document.body.classList.add('imprimiendo-etq');
+    const limpiar = () => { document.body.classList.remove('imprimiendo-etq'); zona.remove(); estilo.remove(); window.removeEventListener('afterprint', limpiar); };
+    window.addEventListener('afterprint', limpiar);
+    setTimeout(() => window.print(), 50);
+  };
 }
 
 async function renderConfigCuentas(cont){
