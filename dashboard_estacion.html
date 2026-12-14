@@ -826,18 +826,19 @@ function pintarDashboard(m){
       <div class="kpi ${m.objetivoHastaAhora === null ? 'info' : claseKpi(m.piezasBuenas, m.objetivoHastaAhora)}">
         <div class="fila"><span class="label">Producido / Objetivo hasta ahora</span></div>
         <div class="valor">${m.piezasBuenas} de ${m.objetivoHastaAhora !== null ? m.objetivoHastaAhora : '—'}</div>
+        <div class="barra"><i style="width:${m.objetivoHastaAhora ? Math.min(100, m.piezasBuenas / m.objetivoHastaAhora * 100) : 0}%"></i></div>
       </div>
       <div class="kpi info">
         <div class="fila"><span class="label">Tiempo base</span></div>
         <div class="valor" style="font-size:30px;">${m.tiempoBaseActual ? fmtCron(m.tiempoBaseActual) + ' /pza' : '—'}</div>
       </div>
-      <div class="kpi ${dispClase(m.dispPct, metasConfig.disponibilidad)}">
-        <div class="fila"><span class="label">Disp %</span><span class="meta">meta ${metasConfig.disponibilidad}%</span></div>
-        <div class="valor">${m.dispPct.toFixed(1)}%</div>
+      <div class="kpi k-anillo ${dispClase(m.dispPct, metasConfig.disponibilidad)}">
+        <div class="fila"><span class="label">Disponibilidad</span><span class="meta">meta ${metasConfig.disponibilidad}%</span></div>
+        <div class="anillo" style="--p:${Math.max(0,Math.min(100,m.dispPct))};--m:${metasConfig.disponibilidad}"><span class="valor">${m.dispPct.toFixed(1)}%</span></div>
       </div>
-      <div class="kpi ${dispClase(m.rendPct, metasConfig.rendimiento)}">
-        <div class="fila"><span class="label">Rend %</span><span class="meta">meta ${metasConfig.rendimiento}%</span></div>
-        <div class="valor">${m.rendPct.toFixed(1)}%</div>
+      <div class="kpi k-anillo ${dispClase(m.rendPct, metasConfig.rendimiento)}">
+        <div class="fila"><span class="label">Rendimiento</span><span class="meta">meta ${metasConfig.rendimiento}%</span></div>
+        <div class="anillo" style="--p:${Math.max(0,Math.min(100,m.rendPct))};--m:${metasConfig.rendimiento}"><span class="valor">${m.rendPct.toFixed(1)}%</span></div>
       </div>
       <div class="kpi ${m.retrabajoPct <= metasConfig.retrabajo ? 'ok' : (m.retrabajoPct <= metasConfig.retrabajo * 2.5 ? 'warn' : 'bad')}">
         <div class="fila"><span class="label">Retrabajo</span><span class="meta">meta ${metasConfig.retrabajo}%</span></div>
@@ -845,9 +846,9 @@ function pintarDashboard(m){
         <div class="sub">Tiempo perdido: <b>${fmtMinutos(m.tiempoRetrabajoMin)}</b> · ${m.retrabajoPct.toFixed(1)}% de las piezas</div>
       </div>
       ${pintarCalidadKpi(m)}
-      <div class="kpi full ${dispClase(m.oeePct, metasConfig.oee)}">
+      <div class="kpi k-anillo ${dispClase(m.oeePct, metasConfig.oee)}">
         <div class="fila"><span class="label">OEE</span><span class="meta">meta ${metasConfig.oee}%</span></div>
-        <div class="valor">${m.oeePct.toFixed(1)}%</div>
+        <div class="anillo" style="--p:${Math.max(0,Math.min(100,m.oeePct))};--m:${metasConfig.oee}"><span class="valor">${m.oeePct.toFixed(1)}%</span></div>
       </div>
       ${pintarSetupKpi(m)}
     </div>

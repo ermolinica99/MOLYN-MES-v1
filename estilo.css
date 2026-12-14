@@ -284,3 +284,71 @@ input[type=file]::file-selector-button{
 .p-estacion header .estacion{ font-weight:600; letter-spacing:-.01em; }
 .p-estacion .kpi::after{ z-index:0; }
 .p-estacion .kpi > *{ position:relative; z-index:1; }
+
+/* ═══ Monitor de estación · v3 (rediseño: hero oscuro + anillos, estilo "admin dashboard") ═══ */
+.p-estacion header .estacion, .p-estacion .estado-box .cron, .p-estacion .kpi .valor{ letter-spacing:0; font-family:var(--sans); }
+.p-estacion header .estacion{ font-size:30px; font-weight:700; }
+
+/* Rejilla: 3 anillos arriba, producción + base, calidad, cambios */
+.p-estacion .grid-kpi{
+  grid-template-columns:repeat(6,minmax(0,1fr)); grid-template-rows:1.55fr 1fr 1fr .75fr; gap:16px;
+}
+.p-estacion .grid-kpi > .kpi{ grid-column:span 2; }
+.p-estacion .grid-kpi > :nth-child(1){ grid-column:1 / span 4; grid-row:2; }        /* producido */
+.p-estacion .grid-kpi > :nth-child(2){ grid-column:5 / span 2; grid-row:2; }        /* tiempo base */
+.p-estacion .grid-kpi > :nth-child(3){ grid-column:1 / span 2; grid-row:1; }        /* disp */
+.p-estacion .grid-kpi > :nth-child(4){ grid-column:3 / span 2; grid-row:1; }        /* rend */
+.p-estacion .grid-kpi > :nth-child(7){ grid-column:5 / span 2; grid-row:1; }        /* OEE */
+.p-estacion .grid-kpi > :nth-child(5){ grid-column:1 / span 3; grid-row:3; }        /* retrabajo */
+.p-estacion .grid-kpi > :nth-child(6){ grid-column:4 / span 3; grid-row:3; }        /* calidad */
+.p-estacion .grid-kpi > :nth-child(8){ grid-column:1 / -1; grid-row:4; }            /* cambios */
+
+/* Tarjetas: color plano pastel (como el vídeo), sin degradados lavados */
+.p-estacion .kpi.ok{ background:#D9F5E4; } .p-estacion .kpi.warn{ background:#FFEFC7; }
+.p-estacion .kpi.bad{ background:#FFD9DF; } .p-estacion .kpi.info{ background:#fff; }
+.p-estacion .kpi::after{ display:none; }
+.p-estacion .kpi{ border:0; box-shadow:0 12px 30px -18px rgba(60,40,30,.35); }
+.p-estacion .kpi .label::before{ display:none; }
+.p-estacion .kpi .label{ font-size:17px; font-weight:600; color:rgba(11,11,10,.7); }
+.p-estacion .kpi .meta{ background:rgba(255,255,255,.75); }
+
+/* Anillos */
+.p-estacion .k-anillo{ align-items:stretch; justify-content:space-between; }
+.p-estacion .anillo{
+  --c:#22A559; align-self:center; position:relative; width:min(150px,100%); aspect-ratio:1; border-radius:50%; display:grid; place-items:center;
+  background:
+    radial-gradient(closest-side, var(--fondo,#fff) 76%, transparent 77%),
+    conic-gradient(var(--c) calc(var(--p)*1%), rgba(11,11,10,.09) 0);
+  flex:none;
+}
+.p-estacion .k-anillo.ok .anillo{ --c:#1FA85A; --fondo:#F2FCF6; }
+.p-estacion .k-anillo.warn .anillo{ --c:#EBA300; --fondo:#FFF9E8; }
+.p-estacion .k-anillo.bad .anillo{ --c:#E5384F; --fondo:#FFF3F5; }
+.p-estacion .anillo .valor{ font-size:26px !important; font-weight:700; line-height:1; color:var(--ink) !important; }
+.p-estacion .k-anillo .fila{ align-items:center; }
+
+/* Producido: cifra grande + barra */
+.p-estacion .barra{ height:12px; border-radius:99px; background:rgba(11,11,10,.1); overflow:hidden; }
+.p-estacion .barra i{ display:block; height:100%; border-radius:99px; background:currentColor; opacity:.85; transition:width .8s var(--ease-suave); }
+.p-estacion .kpi.ok .barra{ color:#1FA85A; } .p-estacion .kpi.warn .barra{ color:#EBA300; } .p-estacion .kpi.bad .barra{ color:#E5384F; }
+.p-estacion .k-prod .valor, .p-estacion .grid-kpi > :nth-child(1) .valor{ font-size:60px; font-weight:700; }
+
+/* Hero oscuro de estado */
+.p-estacion .estado-box{ background:#0B0B0A !important; color:#fff; border:0; box-shadow:0 22px 44px -20px rgba(0,0,0,.6); }
+.p-estacion .estado-box .titulo{
+  display:inline-block; align-self:center; padding:8px 20px; border-radius:99px; font-size:15px; font-weight:700; letter-spacing:.12em;
+  background:rgba(255,255,255,.14); color:#fff;
+}
+.p-estacion .estado-box.produccion .titulo{ background:#1FA85A; box-shadow:0 0 0 0 rgba(31,168,90,.6); animation:mPulso 2s infinite; }
+.p-estacion .estado-box.parada .titulo{ background:#E5384F; animation:mPulsoR 1.4s infinite; }
+@keyframes mPulso{ 70%{ box-shadow:0 0 0 14px rgba(31,168,90,0);} 100%{ box-shadow:0 0 0 0 rgba(31,168,90,0);} }
+@keyframes mPulsoR{ 70%{ box-shadow:0 0 0 14px rgba(229,56,79,0);} 100%{ box-shadow:0 0 0 0 rgba(229,56,79,0);} }
+.p-estacion .estado-box.espera .siguiente .tit, .p-estacion .estado-box .siguiente .tit{ color:rgba(255,255,255,.6); }
+.p-estacion .estado-box .siguiente{ border-top-color:rgba(255,255,255,.14); }
+.p-estacion .estado-box .cron{ font-weight:700; }
+
+/* Paradas como píldoras */
+.p-estacion .parada-item{ border:0; background:rgba(11,11,10,.04); border-radius:18px; padding:12px 18px; margin-top:8px; }
+.p-estacion .parada-item .cat{ font-size:14px; font-weight:700; text-transform:capitalize; }
+.p-estacion .parada-item .datos b{ display:inline; font-size:18px; font-family:var(--sans); font-weight:700; margin-right:8px; }
+.p-estacion .parada-item .datos br{ display:none; }
