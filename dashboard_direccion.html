@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Molyn MES · Dashboard Dirección</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <style>
@@ -4404,8 +4405,7 @@ document.addEventListener('dragover', (ev) => {
   else if(ev.clientY > rect.bottom - margen) cont.scrollTop += velocidad;
 });
 
-renderSidebar();
-renderContenido();
+molynAuth(sb, ['direccion']).then(() => { renderSidebar(); renderContenido(); });
 </script>
 </body>
 </html>
