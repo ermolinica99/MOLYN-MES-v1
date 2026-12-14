@@ -729,7 +729,7 @@ function pintarCalidadKpi(m){
       : `Defectos registrados: 0`;
     return `
       <div class="kpi ${clase}">
-        <div class="fila"><span class="label">Calidad validada</span><span class="meta">meta ${metasConfig.calidad}%</span></div>
+        <div class="fila"><span class="label">${chip('check','Calidad validada')}</span><span class="meta">meta ${metasConfig.calidad}%</span></div>
         <div class="valor">${m.calidadPct.toFixed(1)}%</div>
         <div class="sub">${sub}</div>
       </div>`;
@@ -737,14 +737,14 @@ function pintarCalidadKpi(m){
   if(m.calidadEstado === 'pendiente'){
     return `
       <div class="kpi info">
-        <div class="fila"><span class="label">Calidad</span></div>
+        <div class="fila"><span class="label">${chip('check','Calidad')}</span></div>
         <div class="valor" style="font-size:20px;">Control pendiente</div>
         <div class="sub">Aún no hay ninguna pieza terminada este turno</div>
       </div>`;
   }
   return `
     <div class="kpi info">
-      <div class="fila"><span class="label">Calidad</span></div>
+      <div class="fila"><span class="label">${chip('check','Calidad')}</span></div>
       <div class="valor" style="font-size:20px;">Sin datos suficientes</div>
       <div class="sub">Sin producción registrada en este turno</div>
     </div>`;
@@ -754,7 +754,7 @@ function pintarSetupKpi(m){
   if(m.cantidadSetup === 0){
     return `
       <div class="kpi full info">
-        <div class="fila"><span class="label">Cambios de referencia</span></div>
+        <div class="fila"><span class="label">${chip('swap','Cambios de referencia')}</span></div>
         <div class="valor" style="font-size:18px;color:var(--ink-suave);">Sin cambios de modelo en este turno</div>
       </div>`;
   }
@@ -774,7 +774,7 @@ function pintarSetupKpi(m){
   return `
     <div class="kpi full info" style="flex-direction:row; align-items:center; gap:36px;">
       <div>
-        <div class="fila"><span class="label">Cambios de referencia</span></div>
+        <div class="fila"><span class="label">${chip('swap','Cambios de referencia')}</span></div>
         <div class="valor" style="font-size:38px;">${m.cantidadSetup}</div>
       </div>
       <div style="font-size:15px;color:var(--ink-suave);line-height:1.7;">
@@ -784,6 +784,19 @@ function pintarSetupKpi(m){
       </div>
     </div>`;
 }
+
+
+const ICO = {
+  gauge:'<svg viewBox="0 0 24 24"><path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>',
+  target:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>',
+  box:'<svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>',
+  clock:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  redo:'<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>',
+  check:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>',
+  swap:'<svg viewBox="0 0 24 24"><path d="M7 4L3 8l4 4"/><path d="M3 8h14"/><path d="M17 20l4-4-4-4"/><path d="M21 16H7"/></svg>'
+};
+const chip = (n, t) => `<i class="chip">${ICO[n]}</i>${t}`;
 
 function pintarDashboard(m){
   clearInterval(cronInterval);
@@ -824,30 +837,34 @@ function pintarDashboard(m){
 
     <div class="grid-kpi">
       <div class="kpi ${m.objetivoHastaAhora === null ? 'info' : claseKpi(m.piezasBuenas, m.objetivoHastaAhora)}">
-        <div class="fila"><span class="label">Producido / Objetivo hasta ahora</span></div>
+        <div class="fila"><span class="label">${chip('box','Producido / Objetivo hasta ahora')}</span></div>
         <div class="valor">${m.piezasBuenas} de ${m.objetivoHastaAhora !== null ? m.objetivoHastaAhora : '—'}</div>
+        <div class="barra"><i style="width:${m.objetivoHastaAhora ? Math.min(100, m.piezasBuenas / m.objetivoHastaAhora * 100) : 0}%"></i></div>
       </div>
       <div class="kpi info">
-        <div class="fila"><span class="label">Tiempo base</span></div>
+        <div class="fila"><span class="label">${chip('clock','Tiempo base')}</span></div>
         <div class="valor" style="font-size:30px;">${m.tiempoBaseActual ? fmtCron(m.tiempoBaseActual) + ' /pza' : '—'}</div>
       </div>
-      <div class="kpi ${dispClase(m.dispPct, metasConfig.disponibilidad)}">
-        <div class="fila"><span class="label">Disp %</span><span class="meta">meta ${metasConfig.disponibilidad}%</span></div>
-        <div class="valor">${m.dispPct.toFixed(1)}%</div>
+      <div class="kpi k-anillo ${dispClase(m.dispPct, metasConfig.disponibilidad)}">
+        <div class="fila"><span class="label">${chip('gauge','Disponibilidad')}</span><span class="meta">meta ${metasConfig.disponibilidad}%</span></div>
+        <div class="anillo" style="--p:${Math.max(0,Math.min(100,m.dispPct))};--m:${metasConfig.disponibilidad}"><span class="valor">${m.dispPct.toFixed(1)}%</span></div>
+        <div class="delta">${m.dispPct >= metasConfig.disponibilidad ? '▲' : '▼'} ${Math.abs(m.dispPct - metasConfig.disponibilidad).toFixed(1)} pts ${m.dispPct >= metasConfig.disponibilidad ? 'sobre' : 'bajo'} meta ${metasConfig.disponibilidad}%</div>
       </div>
-      <div class="kpi ${dispClase(m.rendPct, metasConfig.rendimiento)}">
-        <div class="fila"><span class="label">Rend %</span><span class="meta">meta ${metasConfig.rendimiento}%</span></div>
-        <div class="valor">${m.rendPct.toFixed(1)}%</div>
+      <div class="kpi k-anillo ${dispClase(m.rendPct, metasConfig.rendimiento)}">
+        <div class="fila"><span class="label">${chip('bolt','Rendimiento')}</span><span class="meta">meta ${metasConfig.rendimiento}%</span></div>
+        <div class="anillo" style="--p:${Math.max(0,Math.min(100,m.rendPct))};--m:${metasConfig.rendimiento}"><span class="valor">${m.rendPct.toFixed(1)}%</span></div>
+        <div class="delta">${m.rendPct >= metasConfig.rendimiento ? '▲' : '▼'} ${Math.abs(m.rendPct - metasConfig.rendimiento).toFixed(1)} pts ${m.rendPct >= metasConfig.rendimiento ? 'sobre' : 'bajo'} meta ${metasConfig.rendimiento}%</div>
       </div>
       <div class="kpi ${m.retrabajoPct <= metasConfig.retrabajo ? 'ok' : (m.retrabajoPct <= metasConfig.retrabajo * 2.5 ? 'warn' : 'bad')}">
-        <div class="fila"><span class="label">Retrabajo</span><span class="meta">meta ${metasConfig.retrabajo}%</span></div>
+        <div class="fila"><span class="label">${chip('redo','Retrabajo')}</span><span class="meta">meta ${metasConfig.retrabajo}%</span></div>
         <div class="valor">${m.retrabajos} uds</div>
         <div class="sub">Tiempo perdido: <b>${fmtMinutos(m.tiempoRetrabajoMin)}</b> · ${m.retrabajoPct.toFixed(1)}% de las piezas</div>
       </div>
       ${pintarCalidadKpi(m)}
-      <div class="kpi full ${dispClase(m.oeePct, metasConfig.oee)}">
-        <div class="fila"><span class="label">OEE</span><span class="meta">meta ${metasConfig.oee}%</span></div>
-        <div class="valor">${m.oeePct.toFixed(1)}%</div>
+      <div class="kpi k-anillo ${dispClase(m.oeePct, metasConfig.oee)}">
+        <div class="fila"><span class="label">${chip('target','OEE')}</span><span class="meta">meta ${metasConfig.oee}%</span></div>
+        <div class="anillo" style="--p:${Math.max(0,Math.min(100,m.oeePct))};--m:${metasConfig.oee}"><span class="valor">${m.oeePct.toFixed(1)}%</span></div>
+        <div class="delta">${m.oeePct >= metasConfig.oee ? '▲' : '▼'} ${Math.abs(m.oeePct - metasConfig.oee).toFixed(1)} pts ${m.oeePct >= metasConfig.oee ? 'sobre' : 'bajo'} meta ${metasConfig.oee}%</div>
       </div>
       ${pintarSetupKpi(m)}
     </div>
