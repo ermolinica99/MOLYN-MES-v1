@@ -352,3 +352,68 @@ input[type=file]::file-selector-button{
 .p-estacion .parada-item .cat{ font-size:14px; font-weight:700; text-transform:capitalize; }
 .p-estacion .parada-item .datos b{ display:inline; font-size:18px; font-family:var(--sans); font-weight:700; margin-right:8px; }
 .p-estacion .parada-item .datos br{ display:none; }
+
+/* ═══ Monitor de estación · v4 (cristal, iconos, deltas, anillos animados) ═══ */
+@property --p{ syntax:'<number>'; inherits:true; initial-value:0; }
+@keyframes mAnillo{ from{ --p:0; } }
+.p-estacion body, body.p-estacion{
+  background:
+    radial-gradient(700px 520px at 8% 8%, rgba(190,170,255,.45), transparent 60%),
+    radial-gradient(760px 560px at 96% 6%, rgba(255,184,170,.50), transparent 60%),
+    radial-gradient(800px 600px at 70% 105%, rgba(150,230,200,.45), transparent 60%),
+    radial-gradient(600px 500px at 0% 100%, rgba(255,226,170,.5), transparent 60%),
+    #F6F2EF !important;
+  background-attachment:fixed !important;
+}
+.p-estacion .anillo{ animation:mAnillo 1.2s var(--ease-suave) both; }
+
+/* Panel izquierdo: ya no es una tarjeta contenedora, flotan sus piezas */
+.p-estacion main > .panel:first-child{ background:transparent; border:0; box-shadow:none; padding:0; gap:16px; }
+.p-estacion .paradas-lista{
+  margin:0; flex:1; min-height:0; overflow:auto; padding:20px 22px 22px; border-radius:28px;
+  background:rgba(255,255,255,.72); border:1px solid rgba(255,255,255,.95); box-shadow:0 12px 30px -18px rgba(60,40,30,.35);
+}
+.p-estacion .paradas-lista h3{ margin-bottom:6px; }
+
+/* Hero oscuro con brillo de color según estado */
+.p-estacion .estado-box{
+  position:relative; overflow:hidden;
+  background:
+    radial-gradient(420px 260px at 85% 0%, var(--glow,rgba(255,255,255,.12)), transparent 70%),
+    radial-gradient(360px 240px at 0% 100%, var(--glow2,rgba(255,255,255,.06)), transparent 70%),
+    #0B0B0A !important;
+}
+.p-estacion .estado-box.produccion{ --glow:rgba(40,200,110,.45); --glow2:rgba(40,200,110,.18); }
+.p-estacion .estado-box.parada{ --glow:rgba(240,70,90,.5); --glow2:rgba(240,70,90,.2); }
+.p-estacion .estado-box.espera{ --glow:rgba(180,170,255,.35); --glow2:rgba(255,200,170,.15); }
+.p-estacion .estado-box .cron{ font-size:84px; text-shadow:0 8px 40px rgba(255,255,255,.18); }
+
+/* Tarjetas de cristal teñidas */
+.p-estacion .kpi{ border:1px solid rgba(255,255,255,.9); transition:transform .25s var(--ease-suave), box-shadow .25s var(--ease-suave); }
+.p-estacion .kpi:hover{ transform:translateY(-4px); box-shadow:0 22px 40px -18px rgba(60,40,30,.4); }
+.p-estacion .kpi.ok{ background:linear-gradient(160deg,rgba(255,255,255,.75),rgba(196,240,214,.85)); }
+.p-estacion .kpi.warn{ background:linear-gradient(160deg,rgba(255,255,255,.75),rgba(255,228,160,.9)); }
+.p-estacion .kpi.bad{ background:linear-gradient(160deg,rgba(255,255,255,.75),rgba(255,196,206,.9)); }
+.p-estacion .kpi.info{ background:linear-gradient(160deg,rgba(255,255,255,.9),rgba(238,232,255,.75)); }
+
+/* Iconos en pastilla */
+.p-estacion .kpi .label{ gap:10px; }
+.p-estacion .chip{
+  width:34px; height:34px; border-radius:12px; display:inline-grid; place-items:center; flex:none; font-style:normal;
+  background:rgba(255,255,255,.85); box-shadow:0 4px 10px -4px rgba(60,40,30,.3);
+}
+.p-estacion .chip svg{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.p-estacion .kpi.ok .chip{ color:#14804A; } .p-estacion .kpi.warn .chip{ color:#B77900; }
+.p-estacion .kpi.bad .chip{ color:#C42036; } .p-estacion .kpi.info .chip{ color:#6B5BD6; }
+
+/* Delta bajo el anillo */
+.p-estacion .delta{
+  align-self:center; font-size:14px; font-weight:700; padding:6px 14px; border-radius:99px; background:rgba(255,255,255,.8);
+}
+.p-estacion .k-anillo.ok .delta{ color:#14804A; } .p-estacion .k-anillo.warn .delta{ color:#B77900; } .p-estacion .k-anillo.bad .delta{ color:#C42036; }
+.p-estacion .k-anillo{ gap:6px; }
+.p-estacion .anillo{ width:min(132px,100%); }
+.p-estacion .anillo .valor{ font-size:24px !important; }
+.p-estacion .k-anillo .meta{ display:none; }
+.p-estacion .paradas-lista{ flex:none; max-height:42%; }
+.p-estacion .estado-box{ flex:1; }
