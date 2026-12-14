@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Molyn MES · Maqueta de estilo</title>
+<style>
+  :root{
+    --sans:"Kave Haffer Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --display:"Kave Haffer Display","Kave Haffer Text", -apple-system, Helvetica, Arial, sans-serif;
+    --ink:#0B0B0A; --ink-2:#383831; --ink-suave:#6C6C66; --ink-debil:#9A9992;
+    --crema:#F0EFEB; --borde:rgba(11,11,10,.08);
+    --rojo:#A40928; --rojo-suave:#F7E3E6;
+    --verde:#2E7D32; --verde-suave:#E4F1E5;
+    --ambar:#A86400; --ambar-suave:#FBEFD9;
+    --radio:26px; --radio-sm:18px;
+    --sombra:0 1px 2px rgba(60,40,30,.04), 0 10px 30px -12px rgba(60,40,30,.16);
+    --sombra-alta:0 2px 4px rgba(60,40,30,.05), 0 22px 44px -14px rgba(60,40,30,.24);
+  }
+  *{ box-sizing:border-box; margin:0; }
+  html,body{ min-height:100%; }
+  body{
+    font-family:var(--sans); color:var(--ink); -webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(900px 520px at 88% -8%, rgba(164,9,40,.10), transparent 60%),
+      radial-gradient(800px 600px at 8% 108%, rgba(214,190,160,.38), transparent 60%),
+      linear-gradient(135deg,#F2F0EC 0%, #EFE9E3 50%, #F4E8E6 100%);
+    background-attachment:fixed;
+  }
+
+  /* ---------- Menú flotante ---------- */
+  .menu{
+    position:fixed; left:20px; top:20px; bottom:20px; width:72px; z-index:10;
+    background:#0B0B0A; border-radius:40px; padding:18px 0;
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+    box-shadow:0 20px 44px -14px rgba(0,0,0,.5);
+  }
+  .menu .logo{ width:40px; height:40px; border-radius:14px; background:var(--rojo); color:#fff;
+    display:grid; place-items:center; font:700 19px var(--display); margin-bottom:16px; letter-spacing:-.04em; }
+  .menu a{ position:relative; width:46px; height:46px; border-radius:50%; display:grid; place-items:center;
+    color:rgba(255,255,255,.62); cursor:pointer; transition:background .2s, color .2s, transform .2s; }
+  .menu a:hover{ background:rgba(255,255,255,.12); color:#fff; }
+  .menu a.activo{ background:#fff; color:#0B0B0A; }
+  .menu a svg{ width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .menu a::after{ content:attr(data-t); position:absolute; left:58px; top:50%; transform:translate(-6px,-50%);
+    background:#0B0B0A; color:#fff; font-size:12px; padding:6px 10px; border-radius:10px; white-space:nowrap;
+    opacity:0; pointer-events:none; transition:opacity .15s, transform .15s; }
+  .menu a:hover::after{ opacity:1; transform:translate(0,-50%); }
+  .menu .espacio{ flex:1; }
+
+  /* ---------- Contenido ---------- */
+  main{ margin-left:112px; padding:30px 34px 44px 14px; max-width:1500px; }
+  .cabecera{ display:flex; align-items:flex-end; justify-content:space-between; gap:20px; flex-wrap:wrap; margin-bottom:22px; }
+  h1{ font:500 38px var(--display); letter-spacing:-.025em; }
+  .sub{ color:var(--ink-suave); font-size:14px; margin-top:4px; }
+  .controles{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .pildora{ display:inline-flex; background:rgba(255,255,255,.7); backdrop-filter:blur(10px); border:1px solid var(--borde);
+    border-radius:999px; padding:4px; box-shadow:var(--sombra); }
+  .pildora button{ font:600 13px var(--sans); border:0; background:transparent; color:var(--ink-2);
+    padding:8px 15px; border-radius:999px; cursor:pointer; transition:background .2s,color .2s; }
+  .pildora button:hover{ background:rgba(11,11,10,.06); }
+  .pildora button.on{ background:#0B0B0A; color:#fff; }
+  .selector{ font:600 13px var(--sans); padding:11px 16px; border-radius:999px; border:1px solid var(--borde);
+    background:rgba(255,255,255,.7); backdrop-filter:blur(10px); box-shadow:var(--sombra); color:var(--ink-2); }
+
+  .tarjeta{
+    background:rgba(255,255,255,.78); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,255,255,.9); border-radius:var(--radio); box-shadow:var(--sombra);
+    transition:transform .25s ease, box-shadow .25s ease;
+  }
+  .tarjeta:hover{ transform:translateY(-4px); box-shadow:var(--sombra-alta); }
+  .etiqueta{ font:600 11px var(--sans); letter-spacing:.14em; text-transform:uppercase; color:var(--ink-suave); }
+
+  .fila1{ display:grid; grid-template-columns:minmax(340px,.95fr) 2fr; gap:18px; margin-bottom:18px; }
+  .hero{ background:#0B0B0A; color:#fff; border:0; padding:26px; position:relative; overflow:hidden; }
+  .hero::before{ content:""; position:absolute; right:-90px; top:-90px; width:260px; height:260px; border-radius:50%;
+    background:radial-gradient(circle, rgba(164,9,40,.55), transparent 68%); }
+  .hero .etiqueta{ color:rgba(255,255,255,.6); position:relative; }
+  .hero-cuerpo{ display:flex; align-items:center; gap:22px; margin:18px 0 20px; position:relative; }
+  .anillo{ position:relative; width:132px; height:132px; flex:none; }
+  .anillo svg{ width:100%; height:100%; transform:rotate(-90deg); }
+  .anillo circle{ fill:none; stroke-width:11; stroke-linecap:round; }
+  .anillo .pista{ stroke:rgba(255,255,255,.12); }
+  .anillo .valor{ stroke:#fff; stroke-dasharray:352; stroke-dashoffset:352; transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1); }
+  .anillo b{ position:absolute; inset:0; display:grid; place-items:center; font:500 36px var(--display); letter-spacing:-.03em; }
+  .anillo b small{ font-size:17px; margin-left:2px; opacity:.7; }
+  .anillo .cifra{ display:inline-flex; align-items:baseline; }
+  .hero h2{ font:500 25px/1.15 var(--display); letter-spacing:-.02em; }
+  .hero p{ font-size:13px; color:rgba(255,255,255,.62); margin-top:6px; line-height:1.4; }
+  .hero-pie{ border-top:1px solid rgba(255,255,255,.14); padding-top:16px; display:flex; align-items:baseline; gap:12px; position:relative; }
+  .hero-pie b{ font:500 42px var(--display); letter-spacing:-.03em; }
+  .hero-pie span{ font:600 11px var(--sans); letter-spacing:.12em; color:rgba(255,255,255,.6); text-transform:uppercase; line-height:1.4; }
+
+  .kpis{ display:grid; grid-template-columns:repeat(3,1fr); gap:18px; }
+  .kpi{ padding:22px 22px 20px; display:flex; flex-direction:column; }
+  .kpi .num{ font:500 46px var(--display); letter-spacing:-.035em; margin:14px 0 4px; }
+  .kpi .num small{ font-size:22px; color:var(--ink-suave); margin-left:2px; }
+  .kpi .nota{ font-size:12.5px; color:var(--ink-suave); }
+  .barra{ height:8px; background:rgba(11,11,10,.07); border-radius:999px; overflow:hidden; margin-top:auto; }
+  .barra i{ display:block; height:100%; width:0; border-radius:999px; background:#0B0B0A; transition:width 1.4s cubic-bezier(.2,.8,.2,1); }
+  .barra i.rojo{ background:var(--rojo); } .barra i.verde{ background:var(--verde); }
+  .kpi .nota{ margin-bottom:16px; }
+  .kpi .pie{ margin-top:auto; }
+  .kpi .barra{ margin-top:0; }
+  .spark{ display:flex; align-items:flex-end; gap:6px; height:54px; margin:0 0 14px; }
+  .spark i{ flex:1; border-radius:7px 7px 4px 4px; background:rgba(11,11,10,.10); transform-origin:bottom; transform:scaleY(0);
+    animation:crece .8s cubic-bezier(.2,.8,.2,1) forwards; }
+  .spark i:last-child{ background:#0B0B0A; }
+  .kpi.rojo .spark i:last-child{ background:var(--rojo); } .kpi.verde .spark i:last-child{ background:var(--verde); }
+  @keyframes crece{ to{ transform:none; } }
+  .spark-t{ display:flex; justify-content:space-between; font-size:11px; color:var(--ink-debil); margin:-8px 0 14px; }
+  .delta{ display:inline-block; font:700 12px var(--sans); padding:4px 9px; border-radius:999px; }
+  .delta.sube{ background:var(--verde-suave); color:var(--verde); } .delta.baja{ background:var(--rojo-suave); color:var(--rojo); }
+  .kpi .arriba{ display:flex; justify-content:space-between; align-items:center; }
+
+  .fila2{ display:grid; grid-template-columns:minmax(320px,.95fr) 2fr; gap:18px; align-items:start; }
+  .col{ display:flex; flex-direction:column; gap:18px; }
+  .horas{ display:flex; align-items:flex-end; gap:9px; height:150px; margin-top:14px; }
+  .horas div{ flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:stretch; gap:7px; }
+  .horas i{ border-radius:9px 9px 5px 5px; background:rgba(11,11,10,.12); transform-origin:bottom; transform:scaleY(0);
+    animation:crece .8s cubic-bezier(.2,.8,.2,1) forwards; }
+  .horas .ahora i{ background:var(--rojo); }
+  .horas span{ font-size:11px; color:var(--ink-debil); text-align:center; }
+  .panel{ padding:24px; }
+  .panel h3{ margin-bottom:18px; }
+  .motivo{ margin-bottom:16px; }
+  .motivo .linea{ display:flex; justify-content:space-between; font-size:13.5px; margin-bottom:7px; }
+  .motivo .linea b{ font-weight:600; } .motivo .linea span{ color:var(--ink-suave); }
+
+  table{ width:100%; border-collapse:separate; border-spacing:0 6px; }
+  th{ font:600 11px var(--sans); letter-spacing:.12em; text-transform:uppercase; color:var(--ink-suave); text-align:left; padding:0 12px 4px; }
+  th.d, td.d{ text-align:right; }
+  tbody tr{ background:rgba(255,255,255,.7); transition:transform .2s, box-shadow .2s, background .2s; }
+  tbody tr:hover{ background:#fff; transform:translateX(3px); box-shadow:0 6px 20px -10px rgba(60,40,30,.3); }
+  td{ padding:12px; font-size:14px; }
+  td:first-child{ border-radius:14px 0 0 14px; font-weight:600; white-space:nowrap; } td:last-child{ border-radius:0 14px 14px 0; }
+  .est{ white-space:nowrap; display:inline-flex; align-items:center; gap:7px; font:700 11px var(--sans); letter-spacing:.06em; text-transform:uppercase;
+    padding:6px 11px; border-radius:999px; }
+  .est::before{ content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .est.prod{ background:var(--verde-suave); color:var(--verde); }
+  .est.para{ background:var(--rojo-suave); color:var(--rojo); }
+  .est.cambio{ background:var(--ambar-suave); color:var(--ambar); }
+  .est.libre{ background:rgba(11,11,10,.06); color:var(--ink-suave); }
+  .oee{ display:flex; align-items:center; justify-content:flex-end; gap:10px; font-weight:600; }
+  .mini{ display:inline-block; width:56px; height:7px; background:rgba(11,11,10,.08); border-radius:999px; overflow:hidden; }
+  .mini i{ display:block; height:100%; background:#0B0B0A; border-radius:999px; }
+  .guion{ color:var(--ink-debil); }
+
+  .maq{ background:var(--rojo-suave); color:var(--rojo); font-weight:600; font-size:12px; padding:3px 9px; border-radius:999px; }
+  .aviso{ display:none; position:fixed; right:20px; bottom:16px; font-size:12px; color:var(--ink-suave); background:rgba(255,255,255,.85);
+    border:1px solid var(--borde); padding:7px 12px; border-radius:999px; backdrop-filter:blur(8px); }
+
+  /* Entrada escalonada */
+  .entra{ opacity:0; transform:translateY(14px); animation:entra .7s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes entra{ to{ opacity:1; transform:none; } }
+  @media (prefers-reduced-motion:reduce){
+    .entra{ animation:none; opacity:1; transform:none; }
+    .anillo .valor,.barra i{ transition:none; }
+    .spark i,.horas i{ animation:none; transform:none; }
+  }
+  @media (max-width:1100px){ .fila1,.fila2{ grid-template-columns:1fr; } .kpis{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<nav class="menu" aria-label="Principal">
+  <div class="logo">M</div>
+  <a class="activo" data-t="Resumen"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></a>
+  <a data-t="Planta"><svg viewBox="0 0 24 24"><path d="M3 21V10l6 4v-4l6 4V5h3a1 1 0 0 1 1 1v15z"/><path d="M8 18h2M13 18h2"/></svg></a>
+  <a data-t="Planificación"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 2.5v4M16 2.5v4"/></svg></a>
+  <a data-t="Trazabilidad"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20.5 20.5-4.8-4.8"/></svg></a>
+  <a data-t="Informe"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></a>
+  <a data-t="Configuración"><svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 12h3M12 12h8M4 17h11M19 17h1"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="12" r="2.3"/><circle cx="17" cy="17" r="2.3"/></svg></a>
+  <div class="espacio"></div>
+  <a data-t="Cerrar sesión"><svg viewBox="0 0 24 24"><path d="M9 21H5.5A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H9M16 16.5 21 12l-5-4.5M21 12H9"/></svg></a>
+</nav>
+
+<main>
+  <div class="cabecera entra">
+    <div>
+      <h1>Resumen</h1>
+      <div class="sub">Kave Home · Yecla — lunes 14 de diciembre &nbsp;·&nbsp; <span class="maq">Maqueta de estilo · datos de ejemplo</span></div>
+    </div>
+    <div class="controles">
+      <div class="pildora"><button class="on">Hoy</button><button>Ayer</button><button>Últimos 7 días</button><button>Semana actual</button><button>Rango</button></div>
+      <div class="selector">Toda la planta ▾</div>
+      <div class="pildora"><button class="on">Por puesto</button><button>Por trabajador</button></div>
+    </div>
+  </div>
+
+  <section class="fila1">
+    <article class="tarjeta hero entra" style="animation-delay:.05s">
+      <div class="etiqueta">OEE de planta</div>
+      <div class="hero-cuerpo">
+        <div class="anillo">
+          <svg viewBox="0 0 128 128"><circle class="pista" cx="64" cy="64" r="56"/><circle class="valor" id="anillo" cx="64" cy="64" r="56"/></svg>
+          <b><span class="cifra"><span data-n="71">0</span><small>%</small></span></b>
+        </div>
+        <div>
+          <h2>Buen ritmo, con margen en rendimiento</h2>
+          <p>7 de 9 puestos con turno activo en este periodo.</p>
+        </div>
+      </div>
+      <div class="hero-pie"><b data-n="1284" data-f="miles">0</b><span>Piezas buenas<br>en el periodo</span></div>
+    </article>
+
+    <div class="kpis">
+      <article class="tarjeta kpi entra" style="animation-delay:.12s">
+        <div class="arriba"><span class="etiqueta">Disponibilidad</span><span class="delta sube">▲ 2,1</span></div>
+        <div class="num"><span data-n="88">0</span><small>%</small></div>
+        <div class="nota">74 min de parada sobre 612 min de turno</div>
+        <div class="pie"><div class="spark"><i style="height:70%;animation-delay:0.60s"></i><i style="height:78%;animation-delay:0.66s"></i><i style="height:74%;animation-delay:0.72s"></i><i style="height:82%;animation-delay:0.78s"></i><i style="height:80%;animation-delay:0.84s"></i><i style="height:86%;animation-delay:0.90s"></i><i style="height:100%;animation-delay:0.96s"></i></div><div class="spark-t"><span>Hace 7 días</span><span>Hoy</span></div><div class="barra"><i data-w="88"></i></div></div>
+      </article>
+      <article class="tarjeta kpi rojo entra" style="animation-delay:.19s">
+        <div class="arriba"><span class="etiqueta">Rendimiento</span><span class="delta baja">▼ 3,4</span></div>
+        <div class="num"><span data-n="84">0</span><small>%</small></div>
+        <div class="nota">452 min teóricos en 538 min disponibles</div>
+        <div class="pie"><div class="spark"><i style="height:92%;animation-delay:0.70s"></i><i style="height:88%;animation-delay:0.76s"></i><i style="height:96%;animation-delay:0.82s"></i><i style="height:90%;animation-delay:0.88s"></i><i style="height:94%;animation-delay:0.94s"></i><i style="height:88%;animation-delay:1.00s"></i><i style="height:82%;animation-delay:1.06s"></i></div><div class="spark-t"><span>Hace 7 días</span><span>Hoy</span></div><div class="barra"><i class="rojo" data-w="84"></i></div></div>
+      </article>
+      <article class="tarjeta kpi verde entra" style="animation-delay:.26s">
+        <div class="arriba"><span class="etiqueta">Calidad</span><span class="delta sube">▲ 0,6</span></div>
+        <div class="num"><span data-n="96">0</span><small>%</small></div>
+        <div class="nota">52 piezas retrabajadas sobre 1.336 terminadas</div>
+        <div class="pie"><div class="spark"><i style="height:88%;animation-delay:0.80s"></i><i style="height:92%;animation-delay:0.86s"></i><i style="height:90%;animation-delay:0.92s"></i><i style="height:94%;animation-delay:0.98s"></i><i style="height:91%;animation-delay:1.04s"></i><i style="height:96%;animation-delay:1.10s"></i><i style="height:98%;animation-delay:1.16s"></i></div><div class="spark-t"><span>Hace 7 días</span><span>Hoy</span></div><div class="barra"><i class="verde" data-w="96"></i></div></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="fila2">
+    <div class="col">
+    <article class="tarjeta panel entra" style="animation-delay:.32s">
+      <div class="etiqueta" style="margin-bottom:18px;">Motivos de parada</div>
+      <div class="motivo"><div class="linea"><b>Cambio de pieza</b><span>28 min</span></div><div class="barra"><i data-w="100"></i></div></div>
+      <div class="motivo"><div class="linea"><b>Falta de material</b><span>19 min</span></div><div class="barra"><i data-w="68"></i></div></div>
+      <div class="motivo"><div class="linea"><b>Retrabajo</b><span>14 min</span></div><div class="barra"><i class="rojo" data-w="50"></i></div></div>
+      <div class="motivo"><div class="linea"><b>Avería</b><span>9 min</span></div><div class="barra"><i data-w="32"></i></div></div>
+      <div class="motivo" style="margin-bottom:0"><div class="linea"><b>Otros</b><span>4 min</span></div><div class="barra"><i data-w="14"></i></div></div>
+    </article>
+    <article class="tarjeta panel entra" style="animation-delay:.36s">
+      <div class="etiqueta" style="margin-bottom:6px;">Piezas buenas por hora</div>
+      <div class="horas">
+        <div><i style="height:46%;animation-delay:.9s"></i><span>06</span></div>
+        <div><i style="height:82%;animation-delay:.96s"></i><span>07</span></div>
+        <div><i style="height:100%;animation-delay:1.02s"></i><span>08</span></div>
+        <div><i style="height:92%;animation-delay:1.08s"></i><span>09</span></div>
+        <div><i style="height:60%;animation-delay:1.14s"></i><span>10</span></div>
+        <div><i style="height:88%;animation-delay:1.2s"></i><span>11</span></div>
+        <div><i style="height:76%;animation-delay:1.26s"></i><span>12</span></div>
+        <div class="ahora"><i style="height:34%;animation-delay:1.32s"></i><span>13</span></div>
+      </div>
+    </article>
+    </div>
+
+    <article class="tarjeta panel entra" style="animation-delay:.38s">
+      <div class="etiqueta" style="margin-bottom:10px;">Estaciones</div>
+      <table>
+        <thead><tr><th>Estación</th><th>Sección</th><th>Estado ahora</th><th class="d">Piezas</th><th class="d">Disp.</th><th class="d">Rend.</th><th class="d">Calidad</th><th class="d">OEE</th></tr></thead>
+        <tbody>
+          <tr><td>CINCHADOR 1</td><td>Tapizado</td><td><span class="est prod">En producción</span></td><td class="d">212</td><td class="d">91%</td><td class="d">86%</td><td class="d">97%</td><td class="d"><div class="oee"><span class="mini"><i style="width:76%"></i></span><span>76%</span></div></td></tr>
+          <tr><td>CINCHADOR 2</td><td>Tapizado</td><td><span class="est cambio">Cambio de pieza</span></td><td class="d">168</td><td class="d">84%</td><td class="d">82%</td><td class="d">96%</td><td class="d"><div class="oee"><span class="mini"><i style="width:66%"></i></span><span>66%</span></div></td></tr>
+          <tr><td>CINCHADOR 3</td><td>Tapizado</td><td><span class="est prod">En producción</span></td><td class="d">190</td><td class="d">89%</td><td class="d">85%</td><td class="d">98%</td><td class="d"><div class="oee"><span class="mini"><i style="width:74%"></i></span><span>74%</span></div></td></tr>
+          <tr><td>PREPARADOR 1</td><td>Tapizado</td><td><span class="est para">Parada · Falta material</span></td><td class="d">121</td><td class="d">72%</td><td class="d">88%</td><td class="d">95%</td><td class="d"><div class="oee"><span class="mini"><i style="width:60%"></i></span><span>60%</span></div></td></tr>
+          <tr><td>PREPARADOR 2</td><td>Tapizado</td><td><span class="est prod">En producción</span></td><td class="d">177</td><td class="d">93%</td><td class="d">83%</td><td class="d">97%</td><td class="d"><div class="oee"><span class="mini"><i style="width:75%"></i></span><span>75%</span></div></td></tr>
+          <tr><td>ENFUNDADOR 1</td><td>Tapizado</td><td><span class="est prod">En producción</span></td><td class="d">204</td><td class="d">90%</td><td class="d">87%</td><td class="d">96%</td><td class="d"><div class="oee"><span class="mini"><i style="width:75%"></i></span><span>75%</span></div></td></tr>
+          <tr><td>ENFUNDADOR 2</td><td>Tapizado</td><td><span class="est libre">Sin turno activo</span></td><td class="d">0</td><td class="d guion">—</td><td class="d guion">—</td><td class="d guion">—</td><td class="d guion">—</td></tr>
+          <tr><td>TAPICERO 1</td><td>Tapizado</td><td><span class="est prod">En producción</span></td><td class="d">212</td><td class="d">92%</td><td class="d">84%</td><td class="d">96%</td><td class="d"><div class="oee"><span class="mini"><i style="width:74%"></i></span><span>74%</span></div></td></tr>
+        </tbody>
+      </table>
+    </article>
+  </section>
+</main>
+
+
+<script>
+(function(){
+  var reducir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var fmt = function(v, tipo){ var n = Math.round(v); return tipo === 'miles' ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : n; };
+  document.querySelectorAll('[data-n]').forEach(function(el){
+    var fin = parseFloat(el.dataset.n), tipo = el.dataset.f;
+    if(reducir){ el.textContent = fmt(fin, tipo); return; }
+    var t0 = null, dur = 1500;
+    function paso(t){
+      if(t0 === null) t0 = t;
+      var p = Math.min((t - t0) / dur, 1), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(fin * e, tipo);
+      if(p < 1) requestAnimationFrame(paso);
+    }
+    setTimeout(function(){ requestAnimationFrame(paso); }, 250);
+  });
+  setTimeout(function(){
+    document.querySelectorAll('.barra i').forEach(function(b){ b.style.width = b.dataset.w + '%'; });
+    var a = document.getElementById('anillo'); a.style.strokeDashoffset = 352 * (1 - 0.71);
+  }, 350);
+})();
+</script>
+</body>
+</html>
