@@ -9,7 +9,7 @@ begin
   foreach t in array array[
     'eventos_produccion','turnos','turnos_tipo','ordenes','sku_mapeo','sku_raiz','descripcion_articulos',
     'motivos_parada','estaciones','empleados','empleados_procesos','procesos','planta_zonas',
-    'tiempos_operacion','metas','plan_diario','asignaciones','etiquetas_impresas'
+    'tiempos_operacion','metas','plan_diario','asignaciones','etiquetas_impresas','dashboard_ventanas'
   ] loop
     execute format('alter table public.%I disable row level security', t);
     execute format('grant all on public.%I to anon', t);

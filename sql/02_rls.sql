@@ -4,7 +4,7 @@
 --
 -- Resultado:
 --   anónimo   → sin acceso a nada (quien abre la web sin iniciar sesión no ve ni toca datos)
---   direccion → acceso completo a las 18 tablas
+--   direccion → acceso completo a las 19 tablas
 --   planta    → solo lo que usan la tablet de operario y el monitor de estación:
 --               leer las tablas de consulta; insertar eventos y turnos; cerrar turnos abiertos;
 --               asignar motivo a una parada en curso
@@ -25,7 +25,7 @@ begin
   foreach t in array array[
     'eventos_produccion','turnos','turnos_tipo','ordenes','sku_mapeo','sku_raiz','descripcion_articulos',
     'motivos_parada','estaciones','empleados','empleados_procesos','procesos','planta_zonas',
-    'tiempos_operacion','metas','plan_diario','asignaciones','etiquetas_impresas'
+    'tiempos_operacion','metas','plan_diario','asignaciones','etiquetas_impresas','dashboard_ventanas'
   ] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
@@ -70,16 +70,22 @@ create policy planta_update on public.turnos for update to authenticated
   using (public.rol_app() = 'planta' and hora_fin is null)
   with check (public.rol_app() = 'planta');
 
--- 4) Función descontar_cantidad_ot: solo usuarios con sesión (nunca el rol anónimo)
-do $$
-declare r record;
-begin
-  for r in select oid::regprocedure as f from pg_proc
-           where proname = 'descontar_cantidad_ot' and pronamespace = 'public'::regnamespace loop
-    execute format('revoke execute on function %s from public, anon', r.f);
-    execute format('grant execute on function %s to authenticated', r.f);
-  end loop;
-end $$;
+-- 4) Función descontar_cantidad_ot: planta no puede modificar 'ordenes' directamente, así que la función
+--    corre con permisos del propietario (security definer) pero solo actúa para sesiones planta o direccion.
+create or replace function public.descontar_cantidad_ot(p_numero_ot text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update ordenes
+  set cantidad = greatest(coalesce(cantidad, 0) - 1, 0)
+  where numero_ot = p_numero_ot
+    and public.rol_app() in ('planta', 'direccion');
+$$;
+
+revoke execute on function public.descontar_cantidad_ot(text) from public, anon;
+grant execute on function public.descontar_cantidad_ot(text) to authenticated;
 
 commit;
 
@@ -94,6 +100,5 @@ commit;
 -- c) El anónimo no debe poder leer nada: tiene que dar "permission denied for table ordenes"
 -- set role anon; select count(*) from public.ordenes; reset role;
 
--- d) Mira cómo está definida la función de la tablet (pégame el resultado):
--- select proname, prosecdef as security_definer, pg_get_functiondef(oid) from pg_proc
---  where proname = 'descontar_cantidad_ot';
+-- d) La función debe salir con security_definer = true:
+-- select proname, prosecdef as security_definer from pg_proc where proname = 'descontar_cantidad_ot';
