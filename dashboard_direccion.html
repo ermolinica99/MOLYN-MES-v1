@@ -2239,6 +2239,7 @@ async function pintarDetallePlanta(f, est){
 
 /* ============ VISTA: CONFIGURACIÓN ============ */
 let configTab = 'turnos';
+let esSuperadmin = false;
 
 async function renderConfiguracion(cont){
   cont.innerHTML = `
@@ -2254,6 +2255,8 @@ async function renderConfiguracion(cont){
       <button data-tab="ordenes">Órdenes (OT)</button>
       <button data-tab="descripciones">Nombres de artículos</button>
       <button data-tab="etiquetas">Etiquetas</button>
+      ${esSuperadmin ? '<button data-tab="cuentas">Cuentas</button>' : ''}
+      <button data-tab="miclave">Mi contraseña</button>
     </div>
     <div id="config-cuerpo"><div class="vacio">Cargando...</div></div>
   `;
@@ -2276,6 +2279,8 @@ function pintarTabConfig(){
   if(configTab === 'ordenes') return renderConfigOrdenes(cuerpo);
   if(configTab === 'descripciones') return renderConfigDescripciones(cuerpo);
   if(configTab === 'etiquetas') return renderConfigEtiquetas(cuerpo);
+  if(configTab === 'cuentas') return renderConfigCuentas(cuerpo);
+  if(configTab === 'miclave') return renderConfigMiClave(cuerpo);
 }
 
 /* ---- Turnos ---- */
@@ -2810,6 +2815,143 @@ async function renderConfigTrabajadores(cont){
     const capacidades = (procesos || []).map(p => ({ empleado_id: nuevo.id, proceso_id: p.id }));
     if(capacidades.length) await sb.from('empleados_procesos').insert(capacidades);
     renderConfigTrabajadores(cont);
+  };
+}
+
+/* ---- Cuentas de acceso (solo superusuario) y contraseña propia ---- */
+function escCuenta(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function llamarAdminUsuarios(cuerpo){
+  const { data, error } = await sb.functions.invoke('admin-usuarios', { body: cuerpo });
+  if(error){
+    let msg = error.message;
+    try { const j = await error.context.json(); if(j && j.error) msg = j.error; } catch(e) {}
+    throw new Error(msg);
+  }
+  return data;
+}
+
+function cajaContrasena(titulo, email, password){
+  return `
+    <div class="panel" id="caja-pass" style="border-left:4px solid var(--accent, #A40928);">
+      <h2>${escCuenta(titulo)}</h2>
+      <p style="margin:6px 0;">Cuenta: <b>${escCuenta(email)}</b></p>
+      <p style="margin:6px 0;">Contraseña temporal: <code id="pass-temporal" style="font-size:18px;background:#F0EFEB;padding:4px 8px;">${escCuenta(password)}</code>
+        <button class="btn-moderno" id="btn-copiar-pass" style="margin-left:8px;">Copiar</button></p>
+      <p style="margin:6px 0;color:#6C6C66;font-size:13px;">Se muestra una sola vez. Pásasela a la persona por un canal seguro; después puede cambiarla en Configuración → Mi contraseña.</p>
+    </div>`;
+}
+
+async function renderConfigCuentas(cont){
+  if(!esSuperadmin){ cont.innerHTML = `<div class="vacio">Solo el superusuario puede gestionar cuentas.</div>`; return; }
+  cont.innerHTML = `<div class="vacio">Cargando...</div>`;
+  let resp;
+  try { resp = await llamarAdminUsuarios({ accion: 'listar' }); }
+  catch(e){
+    cont.innerHTML = `<div class="panel"><h2>Cuentas</h2><div class="vacio">No se pudo cargar: ${escCuenta(e.message)}<br>¿Está desplegada la función "admin-usuarios" en Supabase?</div></div>`;
+    return;
+  }
+  const fmt = (f) => f ? new Date(f).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca';
+  const rolTxt = (c) => c.superadmin ? 'Superusuario' : (c.rol === 'direccion' ? 'Dirección' : c.rol === 'planta' ? 'Planta' : 'Sin rol');
+  cont.innerHTML = `
+    <div id="zona-pass"></div>
+    <div class="panel">
+      <h2>Cuentas de acceso</h2>
+      <table>
+        <thead><tr><th>Correo</th><th>Rol</th><th>Estado</th><th>Último acceso</th><th></th></tr></thead>
+        <tbody>${resp.cuentas.map(c => `
+          <tr>
+            <td>${escCuenta(c.email)}${c.id === resp.yo ? ' <small>(tú)</small>' : ''}</td>
+            <td>${rolTxt(c)}</td>
+            <td>${c.activo ? 'Activa' : 'Desactivada'}</td>
+            <td>${fmt(c.ultimo_acceso)}</td>
+            <td style="display:flex;gap:8px;justify-content:flex-end;">${c.id === resp.yo ? '' : `
+              <button class="btn-moderno" data-activar="${c.id}" data-activo="${c.activo}" data-email="${escCuenta(c.email)}">${c.activo ? 'Desactivar' : 'Activar'}</button>
+              <button class="btn-moderno" data-reset="${c.id}" data-email="${escCuenta(c.email)}">Restablecer contraseña</button>`}
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <p style="margin-top:10px;color:#6C6C66;font-size:13px;">Desactivar impide nuevos accesos; una sesión ya abierta puede seguir hasta una hora.</p>
+    </div>
+    <div class="panel">
+      <h2>Nueva cuenta</h2>
+      <div class="campo-config" style="display:grid;grid-template-columns:2fr 1fr;gap:14px;align-items:end;">
+        <div><label>Correo</label><input id="cu-email" type="email" autocomplete="off"></div>
+        <div><label>Rol</label>
+          <select id="cu-rol">
+            <option value="planta">Planta (tablets y monitores)</option>
+            <option value="direccion">Dirección</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn-moderno primario" id="btn-crear-cuenta" style="margin-top:16px;">Crear cuenta</button>
+    </div>
+  `;
+  const mostrarPass = (titulo, email, password) => {
+    document.getElementById('zona-pass').innerHTML = cajaContrasena(titulo, email, password);
+    document.getElementById('btn-copiar-pass').onclick = async (ev) => {
+      try { await navigator.clipboard.writeText(password); ev.target.textContent = 'Copiada'; } catch(e) { ev.target.textContent = 'Selecciónala y copia'; }
+    };
+    window.scrollTo?.(0, 0); cont.scrollTop = 0;
+  };
+  cont.querySelectorAll('[data-activar]').forEach(b => {
+    b.onclick = async () => {
+      const activar = b.dataset.activo !== 'true';
+      if(!confirm(`¿${activar ? 'Activar' : 'Desactivar'} la cuenta ${b.dataset.email}?`)) return;
+      try { await llamarAdminUsuarios({ accion: 'activar', id: b.dataset.activar, activo: activar }); }
+      catch(e){ alert('Error: ' + e.message); return; }
+      renderConfigCuentas(cont);
+    };
+  });
+  cont.querySelectorAll('[data-reset]').forEach(b => {
+    b.onclick = async () => {
+      if(!confirm(`¿Restablecer la contraseña de ${b.dataset.email}? La actual dejará de valer.`)) return;
+      try {
+        const r = await llamarAdminUsuarios({ accion: 'restablecer', id: b.dataset.reset });
+        mostrarPass('Contraseña restablecida', b.dataset.email, r.password);
+      } catch(e){ alert('Error: ' + e.message); }
+    };
+  });
+  document.getElementById('btn-crear-cuenta').onclick = async () => {
+    const email = document.getElementById('cu-email').value.trim();
+    const rol = document.getElementById('cu-rol').value;
+    if(!email){ alert('Escribe el correo.'); return; }
+    if(!confirm(`¿Crear la cuenta ${email} con rol ${rol === 'planta' ? 'Planta' : 'Dirección'}?`)) return;
+    try {
+      const r = await llamarAdminUsuarios({ accion: 'crear', email, rol });
+      await renderConfigCuentas(cont);
+      mostrarPass('Cuenta creada', r.email, r.password);
+    } catch(e){ alert('Error: ' + e.message); }
+  };
+}
+
+function renderConfigMiClave(cont){
+  cont.innerHTML = `
+    <div class="panel">
+      <h2>Mi contraseña</h2>
+      <div class="campo-config" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:end;">
+        <div><label>Nueva contraseña (mínimo 12, con mayúsculas, minúsculas, números y símbolos)</label>
+          <input id="mc-nueva" type="password" autocomplete="new-password"></div>
+        <div><label>Repítela</label><input id="mc-repite" type="password" autocomplete="new-password"></div>
+      </div>
+      <div id="mc-msg" style="min-height:20px;margin-top:10px;font-size:14px;"></div>
+      <button class="btn-moderno primario" id="btn-cambiar-clave" style="margin-top:8px;">Cambiar contraseña</button>
+    </div>
+  `;
+  document.getElementById('btn-cambiar-clave').onclick = async () => {
+    const msg = document.getElementById('mc-msg');
+    const a = document.getElementById('mc-nueva').value, b = document.getElementById('mc-repite').value;
+    msg.style.color = '#A40928';
+    if(a !== b){ msg.textContent = 'Las contraseñas no coinciden.'; return; }
+    if(a.length < 12){ msg.textContent = 'Debe tener al menos 12 caracteres.'; return; }
+    const { error } = await sb.auth.updateUser({ password: a });
+    if(error){ msg.textContent = 'No se pudo cambiar: ' + error.message; return; }
+    msg.style.color = '#2E7D32';
+    msg.textContent = 'Contraseña cambiada.';
+    document.getElementById('mc-nueva').value = ''; document.getElementById('mc-repite').value = '';
   };
 }
 
@@ -4405,7 +4547,10 @@ document.addEventListener('dragover', (ev) => {
   else if(ev.clientY > rect.bottom - margen) cont.scrollTop += velocidad;
 });
 
-molynAuth(sb, ['direccion']).then(() => { renderSidebar(); renderContenido(); });
+molynAuth(sb, ['direccion']).then((sesion) => {
+  esSuperadmin = sesion?.user?.app_metadata?.superadmin === true;
+  renderSidebar(); renderContenido();
+});
 </script>
 </body>
 </html>

@@ -19,3 +19,8 @@ Necesitan las variables de entorno `SUPABASE_URL` y `SUPABASE_SERVICE_KEY` (serv
 Las tablas nuevas nacen con RLS activado: hay que desactivarlo por tabla. Columnas añadidas recientemente:
 - `turnos_tipo.parada_programada_min` (comida, minutos).
 - `procesos.setup_estandar_seg` (setup estándar por proceso, segundos).
+
+## Acceso y seguridad
+- Las tres pantallas piden iniciar sesión (Supabase Auth). Roles en `app_metadata.role`: `planta` (tablets y monitores) y `direccion`. `superadmin: true` marca al superusuario que gestiona cuentas.
+- `sql/01_roles.sql`, `sql/02_rls.sql` (RLS; `02_rls_rollback.sql` lo deshace) y `sql/03_superadmin.sql`.
+- `supabase/functions/admin-usuarios/`: Edge Function para crear, desactivar y restablecer cuentas (Configuración → Cuentas, solo superusuario). Se despliega en Supabase → Edge Functions; usa la clave service_role que Supabase inyecta en el servidor.
