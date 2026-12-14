@@ -448,9 +448,15 @@ async function renderSetup(){
         <button id="btn-confirmar">Confirmar</button>
         <button type="button" class="btn-qr" id="btn-escanear"><svg viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M7 12h10"/></svg> Escanear QR de la estación</button>
         <div class="qr-caja" id="qr-caja"></div>
+        <div class="vinculo" id="vinculo" style="display:none;">
+          <div class="vinculo-tit">O vincúlalo desde la tablet</div>
+          <div class="vinculo-img" id="vinculo-img"></div>
+          <p>En la tablet del operario pulsa «Vincular monitor» (o la cámara de «Escanear cupón») y apunta a este QR. El monitor se configurará solo con la estación de esa tablet.</p>
+        </div>
       </div>
     </div>
   `;
+  iniciarVinculo(estaciones);
   document.getElementById('btn-escanear').onclick = () => {
     window.molynQR.escanear(document.getElementById('qr-caja'), (codigo, estado) => {
       const e = estaciones.find(x => String(x.codigo).toLowerCase() === codigo.toLowerCase());
@@ -468,6 +474,35 @@ async function renderSetup(){
     localStorage.setItem('dashboard_estacion', JSON.stringify(estacion));
     init();
   };
+}
+
+/* Vínculo con la tablet: este monitor crea un código, lo muestra como QR y espera a que una tablet le asigne su estación. */
+let vinculoTimer = null;
+async function iniciarVinculo(estaciones){
+  clearInterval(vinculoTimer);
+  const alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const buf = new Uint8Array(10); crypto.getRandomValues(buf);
+  const codigo = Array.from(buf, b => alfabeto[b % alfabeto.length]).join('');
+  const { error } = await sb.from('emparejamientos').insert({ codigo });
+  if(error) return;   // la tabla aún no existe (sql/04_vincular_monitor.sql): solo quedan la lista y el escáner
+  const url = new URL('tablet_operador.html', location.href).href.split('?')[0].split('#')[0] + '?vincular=' + codigo;
+  const q = qrcode(0, 'M'); q.addData(url); q.make();
+  const caja = document.getElementById('vinculo'), img = document.getElementById('vinculo-img');
+  if(!caja) return;
+  img.innerHTML = q.createSvgTag({ scalable:true, cellSize:4, margin:2 });
+  caja.style.display = 'block';
+  vinculoTimer = setInterval(async () => {
+    if(!document.getElementById('vinculo')){ clearInterval(vinculoTimer); sb.from('emparejamientos').delete().eq('codigo', codigo); return; }
+    const { data } = await sb.from('emparejamientos').select('estacion_codigo').eq('codigo', codigo).maybeSingle();
+    if(!data || !data.estacion_codigo) return;
+    const e = estaciones.find(x => String(x.codigo).toLowerCase() === String(data.estacion_codigo).toLowerCase());
+    clearInterval(vinculoTimer);
+    await sb.from('emparejamientos').delete().eq('codigo', codigo);
+    if(!e) return;
+    estacion = { id: e.id, codigo: e.codigo };
+    try{ localStorage.setItem('dashboard_estacion', JSON.stringify(estacion)); }catch(_){}
+    init();
+  }, 2000);
 }
 
 /* ============ ESTRUCTURA PRINCIPAL ============ */
