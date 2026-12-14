@@ -727,8 +727,10 @@
     .etq .etq-pie b{ font-size:11pt; }
   }
 </style>
+<link rel="stylesheet" href="estilo.css">
+<script src="estilo.js"></script>
 </head>
-<body>
+<body class="p-direccion">
 <div id="app">
   <aside class="sidebar">
     <div class="sidebar-header">
@@ -782,16 +784,29 @@ async function cerrarTurnosInactivos(){
   }
 }
 
+const ICONOS_MENU = {
+  resumen: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
+  planta: '<path d="M3 21V10l6 4v-4l6 4V5h3a1 1 0 0 1 1 1v15z"/><path d="M8 18h2M13 18h2"/>',
+  planificacion: '<rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 2.5v4M16 2.5v4"/>',
+  trazabilidad: '<circle cx="11" cy="11" r="6.5"/><path d="m20.5 20.5-4.8-4.8"/>',
+  informe: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
+  configuracion: '<path d="M4 7h9M18 7h2M4 12h3M12 12h8M4 17h11M19 17h1"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="12" r="2.3"/><circle cx="17" cy="17" r="2.3"/>',
+  salir: '<path d="M9 21H5.5A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H9M16 16.5 21 12l-5-4.5M21 12H9"/>'
+};
+function itemMenu(id, texto, extra){
+  return `<div class="sidebar-item ${vistaActiva===id?'activo':''}" ${extra || `data-id="${id}"`} data-t="${texto}" title="${texto}">
+    <svg viewBox="0 0 24 24" aria-hidden="true">${ICONOS_MENU[id]}</svg><span>${texto}</span></div>`;
+}
 function renderSidebar(){
   const nav = document.getElementById('lista-ventanas');
   nav.innerHTML = `
-    <div class="sidebar-item ${vistaActiva==='resumen'?'activo':''}" data-id="resumen">Resumen</div>
-    <div class="sidebar-item ${vistaActiva==='planta'?'activo':''}" data-id="planta">Planta</div>
-    <div class="sidebar-item ${vistaActiva==='planificacion'?'activo':''}" data-id="planificacion">Planificación</div>
-    <div class="sidebar-item ${vistaActiva==='trazabilidad'?'activo':''}" data-id="trazabilidad">Trazabilidad</div>
-    <div class="sidebar-item ${vistaActiva==='informe'?'activo':''}" data-id="informe">Informe</div>
-    <div class="sidebar-item ${vistaActiva==='configuracion'?'activo':''}" data-id="configuracion">Configuración</div>
-    <div class="sidebar-item" id="btn-salir-sesion" style="margin-top:18px;opacity:.75;">Cerrar sesión</div>
+    ${itemMenu('resumen','Resumen')}
+    ${itemMenu('planta','Planta')}
+    ${itemMenu('planificacion','Planificación')}
+    ${itemMenu('trazabilidad','Trazabilidad')}
+    ${itemMenu('informe','Informe')}
+    ${itemMenu('configuracion','Configuración')}
+    ${itemMenu('salir','Cerrar sesión','id="btn-salir-sesion"')}
   `;
   document.getElementById('btn-salir-sesion').addEventListener('click', async () => {
     await sb.auth.signOut();
@@ -802,6 +817,7 @@ function renderSidebar(){
       vistaActiva = el.dataset.id;
       cerrarDetallePlanta();
       renderSidebar();
+      molynVista();
       renderContenido();
     });
   });
@@ -2872,10 +2888,10 @@ async function renderConfigCuentas(cont){
             <td>${rolTxt(c)}</td>
             <td>${c.activo ? 'Activa' : 'Desactivada'}</td>
             <td>${fmt(c.ultimo_acceso)}</td>
-            <td style="display:flex;gap:8px;justify-content:flex-end;">${c.id === resp.yo ? '' : `
+            <td><div style="display:flex;gap:8px;justify-content:flex-end;">${c.id === resp.yo ? '' : `
               <button class="btn-moderno" data-activar="${c.id}" data-activo="${c.activo}" data-email="${escCuenta(c.email)}">${c.activo ? 'Desactivar' : 'Activar'}</button>
               <button class="btn-moderno" data-reset="${c.id}" data-email="${escCuenta(c.email)}">Restablecer contraseña</button>`}
-            </td>
+            </div></td>
           </tr>`).join('')}
         </tbody>
       </table>
@@ -2884,7 +2900,7 @@ async function renderConfigCuentas(cont){
     <div class="panel">
       <h2>Nueva cuenta</h2>
       <div class="campo-config" style="display:grid;grid-template-columns:2fr 1fr;gap:14px;align-items:end;">
-        <div><label>Correo</label><input id="cu-email" type="email" autocomplete="off"></div>
+        <div><label>Correo</label><input id="cu-email" type="text" inputmode="email" autocomplete="off"></div>
         <div><label>Rol</label>
           <select id="cu-rol">
             <option value="planta">Planta (tablets y monitores)</option>
@@ -4555,7 +4571,7 @@ document.addEventListener('dragover', (ev) => {
 molynAuth(sb, ['direccion']).then((sesion) => {
   esSuperadmin = sesion?.user?.app_metadata?.superadmin === true;
   document.getElementById('molyn-salir')?.remove(); // en Dirección el botón está en el menú lateral
-  renderSidebar(); renderContenido();
+  renderSidebar(); molynVista(); renderContenido();
 });
 </script>
 </body>
