@@ -791,8 +791,13 @@ function renderSidebar(){
     <div class="sidebar-item ${vistaActiva==='trazabilidad'?'activo':''}" data-id="trazabilidad">Trazabilidad</div>
     <div class="sidebar-item ${vistaActiva==='informe'?'activo':''}" data-id="informe">Informe</div>
     <div class="sidebar-item ${vistaActiva==='configuracion'?'activo':''}" data-id="configuracion">Configuración</div>
+    <div class="sidebar-item" id="btn-salir-sesion" style="margin-top:18px;opacity:.75;">Cerrar sesión</div>
   `;
-  nav.querySelectorAll('.sidebar-item').forEach(el => {
+  document.getElementById('btn-salir-sesion').addEventListener('click', async () => {
+    await sb.auth.signOut();
+    location.reload();
+  });
+  nav.querySelectorAll('.sidebar-item[data-id]').forEach(el => {
     el.addEventListener('click', () => {
       vistaActiva = el.dataset.id;
       cerrarDetallePlanta();
@@ -4549,6 +4554,7 @@ document.addEventListener('dragover', (ev) => {
 
 molynAuth(sb, ['direccion']).then((sesion) => {
   esSuperadmin = sesion?.user?.app_metadata?.superadmin === true;
+  document.getElementById('molyn-salir')?.remove(); // en Dirección el botón está en el menú lateral
   renderSidebar(); renderContenido();
 });
 </script>
