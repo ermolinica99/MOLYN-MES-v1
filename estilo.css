@@ -567,3 +567,7 @@ input[type=file]::file-selector-button{
 .qr-modal-img{ width:100%; aspect-ratio:1; }
 .qr-modal p{ font-size:15px; color:#555; margin:14px 0 16px; line-height:1.4; }
 .qr-modal-cerrar{ border:0; border-radius:99px; padding:12px 28px; background:#111; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+.vinculo{ margin-top:22px; padding-top:18px; border-top:1px dashed rgba(11,11,10,.18); text-align:center; }
+.vinculo-tit{ font-weight:700; font-size:15px; margin-bottom:10px; }
+.vinculo-img{ width:170px; height:170px; margin:0 auto; padding:8px; background:#fff; border-radius:18px; box-shadow:0 10px 24px -14px rgba(0,0,0,.4); }
+.vinculo p{ font-size:12.5px; color:#6C6C66; line-height:1.5; margin:12px 0 0; }

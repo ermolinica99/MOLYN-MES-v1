@@ -317,6 +317,12 @@ async function init(){
       state.estacion = null;
     }
   }
+  const vincQr = new URLSearchParams(location.search).get('vincular');   // QR de monitor abierto con la cámara del móvil
+  if(vincQr && state.estacion){
+    history.replaceState(null, '', location.pathname);
+    const err = await vincularMonitor(vincQr.trim());
+    alert(err || 'Monitor vinculado a ' + state.estacion.codigo);
+  }
   if(!state.estacion){
     await renderSetupEstacion();
   } else if(!state.turno){
@@ -404,6 +410,7 @@ async function renderIniciarTurno(){
     <header>
       <div class="estacion">${state.estacion.codigo}<small>${state.estacion.proceso_nombre}</small></div>
       <div class="reloj" id="reloj">${fmtReloj()}</div>
+      <button class="link" id="btn-vincular-monitor">Vincular monitor</button>
       <button class="link" id="btn-cambiar-estacion">Cambiar estación</button>
     </header>
     <main>
@@ -428,6 +435,13 @@ async function renderIniciarTurno(){
 
   setInterval(()=>{ const r = document.getElementById('reloj'); if(r) r.textContent = fmtReloj(); }, 1000);
 
+  document.getElementById('btn-vincular-monitor').onclick = () => abrirEscaner(async cod => {
+    const v = codigoVinculo(cod);
+    if(!v) return 'Eso no es el QR de un monitor. Pulsa «Configurar este monitor» en el monitor.';
+    const err = await vincularMonitor(v);
+    if(!err) alert('Monitor vinculado a ' + state.estacion.codigo);
+    return err;
+  });
   document.getElementById('btn-cambiar-estacion').onclick = () => {
     localStorage.removeItem('estacion');
     state.estacion = null;
@@ -694,6 +708,22 @@ function cerrarEscaner(){
   if(ov) ov.remove();
 }
 
+/* ——— Vincular un monitor: el monitor sin configurar muestra un QR con un código; al leerlo aquí se le asigna la estación de esta tablet ——— */
+function codigoVinculo(texto){
+  const t = String(texto || '').trim();
+  try{ const v = new URL(t).searchParams.get('vincular'); if(v) return v.trim(); }catch(_){}
+  const m = t.match(/^MOLYN-VINC:([A-Za-z0-9]+)$/);
+  return m ? m[1] : null;
+}
+async function vincularMonitor(cod){
+  if(!state.estacion) return 'Esta tablet aún no tiene estación configurada.';
+  const { data, error } = await sb.from('emparejamientos')
+    .update({ estacion_codigo: state.estacion.codigo }).eq('codigo', cod).is('estacion_codigo', null).select();
+  if(error) return 'No se pudo vincular: ' + error.message;
+  if(!data || !data.length) return 'Ese QR ya no es válido: pulsa «Actualizar» en el monitor y vuelve a escanearlo.';
+  return null;
+}
+
 async function buscarOTsPorCodigo(codigoBruto){
   const codigo = String(codigoBruto || '').replace(/[^A-Za-z0-9_\-\.]/g, '');
   if(!codigo) return { filas: [], tipo: null, agotadas: 0 };
@@ -784,9 +814,10 @@ async function abrirEscaner(alLeer){
     if('BarcodeDetector' in window){
       const formatos = await BarcodeDetector.getSupportedFormats();
       if(formatos.includes('code_128')){
+        const fmts = formatos.includes('qr_code') ? ['code_128', 'qr_code'] : ['code_128'];
         escaneoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
         video.srcObject = escaneoStream; await video.play();
-        const det = new BarcodeDetector({ formats: ['code_128'] });
+        const det = new BarcodeDetector({ formats: fmts });
         escaneoTimer = setInterval(async () => {
           if(procesando || video.readyState < 2) return;
           try{
@@ -799,7 +830,7 @@ async function abrirEscaner(alLeer){
     }
     // respaldo (iPad/Safari, navegadores sin BarcodeDetector): librería ZXing
     await cargarZxing();
-    const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_128]]]);
+    const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE]]]);
     escaneoZxing = new ZXing.BrowserMultiFormatReader(hints);
     escaneoZxing.decodeFromConstraints({ video: { facingMode: 'environment' }, audio: false }, video, (res) => {
       if(res) lanzar(res.getText());
@@ -868,6 +899,12 @@ async function renderSelectorPieza(cont, cerrandoCambioPieza){
     return null;
   }
   async function manejarCodigoEscaneado(codigo){
+    const vinculo = codigoVinculo(codigo);          // el QR de un monitor sin configurar
+    if(vinculo){
+      const err = await vincularMonitor(vinculo);
+      if(!err) alert('Monitor vinculado a ' + state.estacion.codigo);
+      return err;
+    }
     const { filas, agotadas } = await buscarOTsPorCodigo(codigo);
     if(!filas.length){
       return agotadas > 0
