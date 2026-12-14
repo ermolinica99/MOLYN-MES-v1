@@ -1960,11 +1960,7 @@ async function renderPlanta(cont){
   refrescandoPlanta = false;
   cont.innerHTML = `
     <h1 class="titulo-vista">Planta</h1>
-    <p class="planta-intro">
-      El plano se dibuja solo, según la jerarquía de naves, procesos, líneas y puestos que configures en
-      Configuración → Zonas. Usa los botones −/+ para hacer zoom y «Ajustar» para encuadrarlo al ancho disponible.
-      Pulsa un puesto para ver su detalle. El plano se refresca solo cada 15 s.
-    </p>
+    <p class="planta-intro">Pulsa un puesto para ver su detalle. El plano se dibuja según la jerarquía de Configuración → Zonas y se refresca solo cada 15 s.</p>
     <div class="planta-barra">
       <div class="zona-pills" id="zona-pills"></div>
       <div class="planta-acciones">
@@ -2210,7 +2206,7 @@ async function pintarDetallePlanta(f, est){
   ]);
 
   const fichaOt = infoOt ? `
-    <div style="margin-bottom:18px;padding:14px;border:1px solid var(--linea, #E4E1DA);border-radius:2px;">
+    <div class="ficha-ot-det" style="margin-bottom:18px;padding:16px 18px;">
       <div style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-suave);">OT ${infoOt.numero_ot}</div>
       <div style="font-weight:600;font-size:16px;margin-top:2px;">${infoOt.descripcion || '(sin descripción)'}</div>
       <div style="font-size:13px;color:var(--ink-suave);margin-top:6px;line-height:1.7;">
