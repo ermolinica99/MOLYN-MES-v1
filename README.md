@@ -40,3 +40,9 @@ Las tablas nuevas nacen con RLS activado: hay que desactivarlo por tabla. Column
 - Orden de puesta en marcha: 1) fusionar la web; 2) comprobar en Supabase → Authentication → Multi-Factor que TOTP está activado; 3) entrar con cada cuenta de Dirección y dar de alta el móvil; 4) desplegar de nuevo la Edge Function; 5) ejecutar `sql/06_mfa_obligatorio.sql`.
 - **Móvil perdido**: el superusuario pulsa «Quitar 2 pasos» en Configuración → Cuentas (la persona lo vuelve a configurar al entrar). Si es el propio superusuario quien lo pierde, se quita desde Supabase → Authentication → Users → el usuario → Remove MFA factor (o `delete from auth.mfa_factors where user_id = '…'`). Conviene tener una segunda cuenta de Dirección de respaldo.
 
+
+### QR por operario
+Configuración → «QR de operarios» imprime un QR personal por operario activo (contenido `MOLYN-EMP:<código>`, no es una contraseña). En la tablet, «Iniciar turno» → «Escanear mi QR» selecciona al operario; después se pulsa «Comenzar turno».
+
+### Estación habitual por operario
+Configuración → Trabajadores → «Estación habitual» (requiere `sql/07_estacion_habitual.sql`). Al escanear su QR en la tablet, «Iniciar turno» propone esa estación en el selector «Estación»; el operario puede cambiarla y, al pulsar «Comenzar turno», la tablet pasa a trabajar en la estación elegida.

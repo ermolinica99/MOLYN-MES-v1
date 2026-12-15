@@ -208,11 +208,16 @@ async function renderSetupEstacion(){
 
 /* ============ PANTALLA: INICIAR TURNO ============ */
 async function renderIniciarTurno(){
-  const [{ data: empleados, error: e1 }, { data: turnosTipo, error: e2 }] = await Promise.all([
-    sb.from('empleados').select('id, codigo, nombre').eq('activo', true).order('codigo'),
-    sb.from('turnos_tipo').select('id, nombre').order('id')
+  let [{ data: empleados, error: e1 }, { data: turnosTipo, error: e2 }, { data: estacionesTodas }] = await Promise.all([
+    sb.from('empleados').select('id, codigo, nombre, estacion_habitual_id').eq('activo', true).order('codigo'),
+    sb.from('turnos_tipo').select('id, nombre').order('id'),
+    sb.from('estaciones').select('id, codigo, proceso_id, procesos(nombre)').eq('activa', true).order('codigo')
   ]);
+  if(e1){   // la columna estacion_habitual_id aún no existe: se trabaja sin estación habitual
+    ({ data: empleados, error: e1 } = await sb.from('empleados').select('id, codigo, nombre').eq('activo', true).order('codigo'));
+  }
   if(e1 || e2){ app.innerHTML = errorBox(e1 || e2); return; }
+  estacionesTodas = estacionesTodas || [];
 
   app.innerHTML = `
     <header>
@@ -224,10 +229,17 @@ async function renderIniciarTurno(){
     <main>
       <div class="card">
         <h2>Iniciar turno</h2>
+        <button class="btn btn-amarillo btn-grande" id="btn-escanear-operario" type="button" style="margin-bottom:14px;">Escanear mi QR</button>
         <div class="field">
           <label>Empleado</label>
           <select id="sel-empleado">
             ${empleados.map(e => `<option value="${e.id}">${e.codigo} — ${e.nombre}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>Estación</label>
+          <select id="sel-estacion-turno">
+            ${estacionesTodas.map(x => `<option value="${x.id}" ${x.id === state.estacion.id ? 'selected' : ''}>${escHtml(x.codigo)}${x.procesos?.nombre ? ' — ' + escHtml(x.procesos.nombre) : ''}</option>`).join('')}
           </select>
         </div>
         <div class="field">
@@ -250,6 +262,19 @@ async function renderIniciarTurno(){
     if(!err) alert('Monitor vinculado a ' + state.estacion.codigo);
     return err;
   });
+  document.getElementById('btn-escanear-operario').onclick = () => abrirEscaner(async cod => {
+    const m = /^MOLYN-EMP:(.+)$/.exec(String(cod).trim());
+    const codigo = (m ? m[1] : String(cod).trim()).toLowerCase();
+    const e = empleados.find(x => String(x.codigo).toLowerCase() === codigo);
+    if(!e) return m ? 'Ese QR no corresponde a ningún operario activo.' : 'Eso no es el QR de un operario.';
+    document.getElementById('sel-empleado').value = String(e.id);
+    // su estación habitual (si la tiene) se propone en el selector; puede cambiarla antes de empezar
+    if(e.estacion_habitual_id && estacionesTodas.some(x => x.id === e.estacion_habitual_id)){
+      document.getElementById('sel-estacion-turno').value = String(e.estacion_habitual_id);
+    }
+    toast('Hola, ' + e.nombre + '. Comprueba estación y turno y pulsa «Comenzar turno».');
+    return null;
+  }, { titulo: 'Escanear mi QR de operario', ayuda: 'Apunta la cámara a tu QR personal (o escribe tu código)' });
   document.getElementById('btn-cambiar-estacion').onclick = () => {
     localStorage.removeItem('estacion');
     state.estacion = null;
@@ -260,6 +285,12 @@ async function renderIniciarTurno(){
     const empleado_id = parseInt(document.getElementById('sel-empleado').value);
     const empleado_nombre = document.getElementById('sel-empleado').selectedOptions[0].textContent;
     const turno_tipo_id = parseInt(document.getElementById('sel-turno').value);
+    // si ha elegido otra estación, esta tablet pasa a trabajar en ella
+    const estElegida = estacionesTodas.find(x => String(x.id) === document.getElementById('sel-estacion-turno').value);
+    if(estElegida && estElegida.id !== state.estacion.id){
+      state.estacion = { id: estElegida.id, codigo: estElegida.codigo, proceso_id: estElegida.proceso_id, proceso_nombre: estElegida.procesos?.nombre || '' };
+      localStorage.setItem('estacion', JSON.stringify(state.estacion));
+    }
 
     // ¿Hay ya un turno abierto para este empleado en esta estación?
     const { data: abiertos } = await sb.from('turnos')
@@ -584,14 +615,15 @@ function cargarZxing(){
   });
 }
 
-async function abrirEscaner(alLeer){
+async function abrirEscaner(alLeer, opc){
+  opc = opc || {};
   cerrarEscaner();
   const ov = document.createElement('div');
   ov.id = 'overlay-escaner'; ov.className = 'overlay-escaner';
   ov.innerHTML = `<div class="esc-caja">
-    <div class="esc-tit">Escanear código de barras</div>
+    <div class="esc-tit">${escHtml(opc.titulo || 'Escanear código de barras')}</div>
     <video id="esc-video" playsinline muted autoplay></video>
-    <div class="esc-msg" id="esc-msg">Apunta la cámara al código del cupón o de la cabecera del parte</div>
+    <div class="esc-msg" id="esc-msg">${escHtml(opc.ayuda || 'Apunta la cámara al código del cupón o de la cabecera del parte')}</div>
     <div class="esc-manual"><input type="text" id="esc-input" placeholder="o escribe el código y pulsa Enter" autocomplete="off">
       <button class="btn" id="esc-ok" type="button">Buscar</button></div>
     <button class="btn" id="esc-cerrar" type="button">Cerrar</button></div>`;

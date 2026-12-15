@@ -1520,6 +1520,7 @@ async function renderConfiguracion(cont){
       <button data-tab="descripciones">Nombres de artículos</button>
       <button data-tab="etiquetas">Etiquetas</button>
       <button data-tab="qr">QR de puestos</button>
+      <button data-tab="qrop">QR de operarios</button>
       ${esSuperadmin ? '<button data-tab="cuentas">Cuentas</button>' : ''}
       <button data-tab="miclave">Mi contraseña</button>
     </div>
@@ -1545,6 +1546,7 @@ function pintarTabConfig(){
   if(configTab === 'descripciones') return renderConfigDescripciones(cuerpo);
   if(configTab === 'etiquetas') return renderConfigEtiquetas(cuerpo);
   if(configTab === 'qr') return renderConfigQR(cuerpo);
+  if(configTab === 'qrop') return renderConfigQROperarios(cuerpo);
   if(configTab === 'cuentas') return renderConfigCuentas(cuerpo);
   if(configTab === 'miclave') return renderConfigMiClave(cuerpo);
 }
@@ -1997,11 +1999,14 @@ async function renderConfigMetas(cont){
 /* ---- Trabajadores ---- */
 async function renderConfigTrabajadores(cont){
   cont.innerHTML = `<div class="vacio">Cargando...</div>`;
-  const [{ data: empleados }, { data: procesos }, { data: turnosTipo }] = await Promise.all([
+  const [{ data: empleados }, { data: procesos }, { data: turnosTipo }, { data: estacionesAct }] = await Promise.all([
     sb.from('empleados').select('*').order('codigo'),
     sb.from('procesos').select('id, nombre').order('id'),
-    sb.from('turnos_tipo').select('id, nombre, hora_inicio_std, hora_fin_std, es_extra').order('id')
+    sb.from('turnos_tipo').select('id, nombre, hora_inicio_std, hora_fin_std, es_extra').order('id'),
+    sb.from('estaciones').select('id, codigo').eq('activa', true).order('codigo')
   ]);
+  const opcionesEstacion = (sel) => `<option value="">— Sin estación fija —</option>` +
+    (estacionesAct || []).map(x => `<option value="${x.id}" ${sel === x.id ? 'selected' : ''}>${escHtml(x.codigo)}</option>`).join('');
   const nombreProceso = (id) => (procesos || []).find(p => p.id === id)?.nombre || '—';
   const turnosAsignables = (turnosTipo || []).filter(t => !t.es_extra);
   const opcionesTurno = (seleccionado) => `
@@ -2012,12 +2017,13 @@ async function renderConfigTrabajadores(cont){
     <div class="panel">
       <h2>Trabajadores</h2>
       <table>
-        <thead><tr><th>Código</th><th>Nombre</th><th>Proceso prioritario</th><th>Turno</th><th>Activo</th><th></th></tr></thead>
+        <thead><tr><th>Código</th><th>Nombre</th><th>Proceso prioritario</th><th>Estación habitual</th><th>Turno</th><th>Activo</th><th></th></tr></thead>
         <tbody>${(empleados||[]).length ? empleados.map(e => `
           <tr>
             <td>${e.codigo}</td>
             <td>${e.nombre}</td>
             <td>${nombreProceso(e.proceso_prioritario_id)}</td>
+            <td><select data-estacion-hab="${e.id}">${opcionesEstacion(e.estacion_habitual_id)}</select></td>
             <td><select data-turno="${e.id}">${opcionesTurno(e.turno_tipo_id)}</select></td>
             <td>${e.activo ? 'Sí' : 'No'}</td>
             <td style="display:flex;gap:8px;justify-content:flex-end;">
@@ -2025,7 +2031,7 @@ async function renderConfigTrabajadores(cont){
               <button class="btn-moderno" data-borrar="${e.id}">Eliminar</button>
             </td>
           </tr>
-        `).join('') : `<tr><td colspan="6" class="vacio">Sin trabajadores todavía</td></tr>`}</tbody>
+        `).join('') : `<tr><td colspan="7" class="vacio">Sin trabajadores todavía</td></tr>`}</tbody>
       </table>
     </div>
     <div class="panel">
@@ -2046,6 +2052,12 @@ async function renderConfigTrabajadores(cont){
       <button class="btn-moderno primario" id="btn-add-trabajador" style="margin-top:16px;">+ Añadir (con capacidad para los 5 procesos)</button>
     </div>
   `;
+  cont.querySelectorAll('[data-estacion-hab]').forEach(s => {
+    s.onchange = async () => {
+      const { error } = await sb.from('empleados').update({ estacion_habitual_id: s.value || null }).eq('id', s.dataset.estacionHab);
+      if(error){ alert('Error: ' + error.message + '\n¿Has ejecutado sql/07_estacion_habitual.sql en Supabase?'); renderConfigTrabajadores(cont); }
+    };
+  });
   cont.querySelectorAll('[data-turno]').forEach(s => {
     s.onchange = async () => {
       const { error } = await sb.from('empleados').update({ turno_tipo_id: s.value || null }).eq('id', s.dataset.turno);
@@ -2173,6 +2185,68 @@ async function renderConfigQR(cont){
         <div style="width:46mm;height:46mm;">${svgQr(urlDe(e.codigo, destino))}</div>
         <div style="font-size:15pt;font-weight:700;">${escHtml(e.codigo)}</div>
         <div style="font-size:8pt;color:#555;">Escanea para configurar esta pantalla</div>
+      </div>`).join('');
+    const estilo = document.createElement('style');
+    estilo.id = 'estilo-pagina-etq'; estilo.textContent = '@page{ size:A4; margin:10mm; }';
+    document.head.appendChild(estilo); document.body.appendChild(zona);
+    document.body.classList.add('imprimiendo-etq');
+    const limpiar = () => { document.body.classList.remove('imprimiendo-etq'); zona.remove(); estilo.remove(); window.removeEventListener('afterprint', limpiar); };
+    window.addEventListener('afterprint', limpiar);
+    setTimeout(() => window.print(), 50);
+  };
+}
+
+let qrOpSeleccion = null;
+async function renderConfigQROperarios(cont){
+  cont.innerHTML = `<div class="vacio">Cargando operarios...</div>`;
+  const { data: emps, error } = await sb.from('empleados').select('id, codigo, nombre').eq('activo', true).order('codigo');
+  if(error){ cont.innerHTML = `<div class="panel"><div class="vacio">Error: ${escHtml(error.message)}</div></div>`; return; }
+  if(!qrOpSeleccion) qrOpSeleccion = new Set(emps.map(e => e.codigo));
+  const svgQr = txt => { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.createSvgTag({ scalable:true, cellSize:4, margin:0 }); };
+  const carga = e => 'MOLYN-EMP:' + e.codigo;
+  cont.innerHTML = `
+    <div class="panel">
+      <h2>QR de operarios</h2>
+      <p style="font-size:13px;color:var(--ink-suave);line-height:1.6;max-width:70ch;">
+        Cada operario tiene un QR personal. En la tablet, «Iniciar turno» → «Escanear mi QR» selecciona al operario sin buscarlo en la lista.
+        Imprime la hoja y entrega cada QR (tarjeta o pegatina del casco). El QR solo contiene el código del operario, no es una contraseña.
+      </p>
+      <div class="etq-opciones"><div></div>
+        <div style="display:flex;gap:8px;align-items:end;">
+          <button class="btn-moderno" id="qo-todos">Marcar todos</button>
+          <button class="btn-moderno" id="qo-ninguno">Ninguno</button>
+          <button class="btn-moderno primario" id="qo-imprimir">Imprimir hoja</button>
+        </div>
+      </div>
+      <div class="qr-rejilla" id="qo-rejilla"></div>
+    </div>`;
+  const rejilla = document.getElementById('qo-rejilla');
+  const pinta = () => {
+    rejilla.innerHTML = emps.map(e => `
+      <label class="qr-tarjeta ${qrOpSeleccion.has(e.codigo) ? 'sel' : ''}">
+        <input type="checkbox" data-c="${escHtml(e.codigo)}" ${qrOpSeleccion.has(e.codigo) ? 'checked' : ''}>
+        <div class="qr-img">${svgQr(carga(e))}</div>
+        <b>${escHtml(e.nombre)}</b><span>${escHtml(e.codigo)}</span>
+      </label>`).join('') || '<div class="vacio">No hay operarios activos</div>';
+    rejilla.querySelectorAll('input').forEach(i => i.onchange = () => {
+      i.checked ? qrOpSeleccion.add(i.dataset.c) : qrOpSeleccion.delete(i.dataset.c);
+      i.closest('.qr-tarjeta').classList.toggle('sel', i.checked);
+    });
+  };
+  pinta();
+  document.getElementById('qo-todos').onclick = () => { qrOpSeleccion = new Set(emps.map(e => e.codigo)); pinta(); };
+  document.getElementById('qo-ninguno').onclick = () => { qrOpSeleccion = new Set(); pinta(); };
+  document.getElementById('qo-imprimir').onclick = () => {
+    const sel = emps.filter(e => qrOpSeleccion.has(e.codigo));
+    if(!sel.length){ alert('Marca al menos un operario.'); return; }
+    const zona = document.createElement('div');
+    zona.id = 'zona-etiquetas'; zona.className = 'modo-a4';
+    zona.innerHTML = sel.map(e => `
+      <div class="etq" style="width:62mm;height:78mm;align-items:center;text-align:center;justify-content:space-between;">
+        <div style="font-size:9pt;letter-spacing:.12em;font-weight:700;">OPERARIO</div>
+        <div style="width:46mm;height:46mm;">${svgQr(carga(e))}</div>
+        <div style="font-size:14pt;font-weight:700;">${escHtml(e.nombre)}</div>
+        <div style="font-size:9pt;color:#555;">${escHtml(e.codigo)}</div>
       </div>`).join('');
     const estilo = document.createElement('style');
     estilo.id = 'estilo-pagina-etq'; estilo.textContent = '@page{ size:A4; margin:10mm; }';
