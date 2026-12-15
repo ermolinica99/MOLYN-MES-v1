@@ -56,3 +56,10 @@ gitleaks dir . -c .gitleaks.toml
 
 ### Escapado de HTML
 Todo texto que viene de la base de datos (nombres, códigos, zonas, motivos, OT, SKU, mensajes de error…) se escapa con `escHtml` antes de insertarse con `innerHTML` en Dirección, tablet y monitor. Se comprobó con datos de prueba envenenados (`<i class="PWN">` en todos los campos de texto): 0 elementos inyectados en todas las pantallas. La política de seguridad del navegador (CSP) queda como segunda barrera.
+
+### Auditoría de las reglas de seguridad (RLS)
+Tres herramientas para comprobar la base **real** (no cambian ningún dato):
+1. `sql/auditoria_1_estatica.sql` (SQL Editor de Supabase): lista tablas sin RLS, vistas que se saltan RLS, políticas abiertas (`true`, anon/public, `user_metadata`), funciones `SECURITY DEFINER` y buckets públicos. Una fila por hallazgo o «OK».
+2. `sql/auditoria_2_simulacion.sql` (SQL Editor): simula cinco identidades (anónimo, sesión sin rol, planta, dirección sin 2º factor, dirección con 2º factor) y prueba leer/insertar/actualizar/borrar en cada tabla. Cada intento se deshace siempre. La columna `alerta` marca lo que una identidad puede hacer y no debería.
+3. `scripts/auditoria_externa.js` (Node 18+, desde tu ordenador con la clave **publicable**): comprueba registro abierto, usuarios anónimos, lectura anónima de cada tabla y que la función `admin-usuarios` rechaza peticiones sin sesión.
+Las dos primeras se probaron en un Postgres local con las políticas reales de `sql/02`, `04` y `06`, y con fallos introducidos a propósito (tabla sin RLS, política `true`, vista abierta), que detectaron.
