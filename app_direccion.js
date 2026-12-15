@@ -593,7 +593,7 @@ function pintarResumen(porEntidad, paradasGlobales, estadoPorEntidad, porTrabaja
                 <span class="dur">${fmtCron(d.minutos)}</span>
               </div>
               <span class="parada-medida"><i style="width:${(d.minutos/maxMin*100).toFixed(0)}%"></i></span>
-              <span class="meta">${d.veces} paradas · ${totalParadaMin>0?(d.minutos/totalParadaMin*100).toFixed(0):0}% del total · ${fmtCron(d.minutos/d.veces)} de media · resta ${d.rend ? 'Rendimiento' : 'Disponibilidad'}</span>
+              <span class="meta">${d.veces} ${d.veces === 1 ? "parada" : "paradas"} · ${totalParadaMin>0?(d.minutos/totalParadaMin*100).toFixed(0):0}% del total · ${fmtCron(d.minutos/d.veces)} de media · resta ${d.rend ? 'Rendimiento' : 'Disponibilidad'}</span>
             </div>
           </div>`).join('')}` : `<div class="vacio">Sin paradas en este periodo</div>`}
       </div>
@@ -2022,10 +2022,9 @@ async function renderConfigTrabajadores(cont){
             <td>${escHtml(nombreProceso(e.proceso_prioritario_id))}</td>
             <td><select data-turno="${e.id}">${opcionesTurno(e.turno_tipo_id)}</select></td>
             <td>${e.activo ? 'Sí' : 'No'}</td>
-            <td style="display:flex;gap:8px;justify-content:flex-end;">
+            <td><div class="celda-acciones">
               <button class="btn-moderno" data-toggle="${e.id}" data-activo="${e.activo}">${e.activo ? 'Desactivar' : 'Activar'}</button>
-              <button class="btn-moderno" data-borrar="${e.id}">Eliminar</button>
-            </td>
+              <button class="btn-moderno" data-borrar="${e.id}">Eliminar</button></div></td>
           </tr>
         `).join('') : `<tr><td colspan="6" class="vacio">Sin trabajadores todavía</td></tr>`}</tbody>
       </table>
@@ -2272,7 +2271,7 @@ async function renderConfigCuentas(cont){
             <td>${c.rol === 'direccion' ? (c.mfa ? 'Activado' : 'Pendiente') : '—'}</td>
             <td>${c.activo ? 'Activa' : 'Desactivada'}</td>
             <td>${fmt(c.ultimo_acceso)}</td>
-            <td><div style="display:flex;gap:8px;justify-content:flex-end;">${c.id === resp.yo ? '' : `
+            <td><div class="celda-acciones">${c.id === resp.yo ? '' : `
               <button class="btn-moderno" data-activar="${c.id}" data-activo="${c.activo}" data-email="${escCuenta(c.email)}">${c.activo ? 'Desactivar' : 'Activar'}</button>
               <button class="btn-moderno" data-reset="${c.id}" data-email="${escCuenta(c.email)}">Restablecer contraseña</button>
               ${c.mfa ? `<button class="btn-moderno" data-quitar-mfa="${c.id}" data-email="${escCuenta(c.email)}">Quitar 2 pasos</button>` : ''}`}
@@ -2391,10 +2390,9 @@ async function renderConfigPuestos(cont){
             <td>${escHtml(nombreProceso(e.proceso_id))}</td>
             <td>${e.zona_id ? escHtml(nombreZona(e.zona_id)) : '—'}</td>
             <td>${e.activa ? 'Sí' : 'No'}</td>
-            <td style="display:flex;gap:8px;justify-content:flex-end;">
+            <td><div class="celda-acciones">
               <button class="btn-moderno" data-toggle="${e.id}" data-activa="${e.activa}">${e.activa ? 'Desactivar' : 'Activar'}</button>
-              <button class="btn-moderno" data-borrar="${e.id}">Eliminar</button>
-            </td>
+              <button class="btn-moderno" data-borrar="${e.id}">Eliminar</button></div></td>
           </tr>
         `).join('') : `<tr><td colspan="6" class="vacio">Sin puestos todavía</td></tr>`}</tbody>
       </table>
@@ -2486,11 +2484,10 @@ async function renderConfigZonas(cont){
             <td style="padding-left:${fa.profundidad * 22 + 2}px;">${fa.profundidad > 0 ? '— ' : ''}${escHtml(fa.zona.titulo)}</td>
             <td>${padre ? escHtml(padre.titulo) : '— raíz —'}</td>
             <td>${puestos.length ? puestos.map(p => escHtml(p.codigo)).join(', ') : '—'}</td>
-            <td style="display:flex;gap:8px;justify-content:flex-end;">
+            <td><div class="celda-acciones">
               <button class="btn-moderno" data-editar="${fa.zona.id}">Editar título</button>
               <button class="btn-moderno" data-puestos="${fa.zona.id}">+ Puestos</button>
-              <button class="btn-moderno" data-borrar="${fa.zona.id}">Eliminar</button>
-            </td>
+              <button class="btn-moderno" data-borrar="${fa.zona.id}">Eliminar</button></div></td>
           </tr>`;
         }).join('') : `<tr><td colspan="4" class="vacio">Sin zonas todavía</td></tr>`}</tbody>
       </table>
@@ -3966,3 +3963,25 @@ molynAuth(sb, ['direccion']).then((sesion) => {
   document.getElementById('molyn-salir')?.remove(); // en Dirección el botón está en el menú lateral
   renderSidebar(); molynVista(); renderContenido();
 });
+
+
+/* ---- Cabeceras de tabla alineadas con sus celdas ----
+   Cada <th> toma la alineación de la celda de su columna en la primera fila (números a la derecha, texto a la izquierda). */
+function alinearCabeceras(raiz){
+  (raiz || document).querySelectorAll('table').forEach(t => {
+    const cab = t.tHead && t.tHead.rows[0];
+    const fila = [...t.tBodies].flatMap(b => [...b.rows]).find(r => r.cells.length === cab?.cells.length && ![...r.cells].some(c => c.colSpan > 1));
+    if(!cab || !fila) return;
+    [...cab.cells].forEach((th, i) => {
+      const a = getComputedStyle(fila.cells[i]).textAlign;
+      th.style.textAlign = (a === 'right' || a === 'end') ? 'right' : (a === 'center' ? 'center' : 'left');
+    });
+  });
+}
+(function(){
+  let pendiente = false;
+  new MutationObserver(() => {
+    if(pendiente) return; pendiente = true;
+    requestAnimationFrame(() => { pendiente = false; alinearCabeceras(document); });
+  }).observe(document.body, { childList: true, subtree: true });
+})();
