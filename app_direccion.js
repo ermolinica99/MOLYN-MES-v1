@@ -181,7 +181,7 @@ function rangoFechas(tipo){
 function etiquetaEstadoCorta(estado, categoria){
   return {
     produccion: 'Producción',
-    parada: categoria ? categoria : 'Parada',
+    parada: categoria ? escHtml(categoria) : 'Parada',
     espera: 'Espera',
     sin_turno: 'Sin turno'
   }[estado];
@@ -259,7 +259,7 @@ function opcionesZonaHtml(zonas){
   (function aplanar(nodos, profundidad){
     nodos.forEach(n => { filas.push({ zona:n, profundidad }); aplanar(n.hijos, profundidad + 1); });
   })(construirArbolZonas(zonas || []), 0);
-  return filas.map(fa => `<option value="${fa.zona.id}">${'— '.repeat(fa.profundidad)}${fa.zona.titulo}</option>`).join('');
+  return filas.map(fa => `<option value="${fa.zona.id}">${'— '.repeat(fa.profundidad)}${escHtml(fa.zona.titulo)}</option>`).join('');
 }
 
 async function renderResumen(cont){
@@ -518,7 +518,7 @@ function pintarResumen(porEntidad, paradasGlobales, estadoPorEntidad, porTrabaja
     : 'Sin turnos registrados en este periodo.';
 
   document.getElementById('resumen-cuerpo').innerHTML = `
-    ${seleccion ? `<div class="filtro-activo">Filtrando por <b>${nombreSel}</b>
+    ${seleccion ? `<div class="filtro-activo">Filtrando por <b>${escHtml(nombreSel)}</b>
       <button id="btn-quitar-filtro-ent" class="btn-moderno">Quitar filtro</button></div>` : ''}
     <div class="hero">
       <div class="hero-oee">
@@ -589,7 +589,7 @@ function pintarResumen(porEntidad, paradasGlobales, estadoPorEntidad, porTrabaja
             <span class="rank">${String(i+1).padStart(2,'0')}</span>
             <div class="parada-cuerpo">
               <div class="fila-txt">
-                <span class="cat">${cat}</span>
+                <span class="cat">${escHtml(cat)}</span>
                 <span class="dur">${fmtCron(d.minutos)}</span>
               </div>
               <span class="parada-medida"><i style="width:${(d.minutos/maxMin*100).toFixed(0)}%"></i></span>
@@ -628,15 +628,15 @@ function filaEntidadHtml(f, estado, porTrabajador, seleccionada){
   const oee = (disp*rend*calidad)/10000;
   const est = estado || { estado:'sin_turno' };
   const etiquetaEstado = {
-    produccion:'En producción', parada:'Parada'+(est.categoria?` · ${est.categoria}`:''),
+    produccion:'En producción', parada:'Parada'+(est.categoria?` · ${escHtml(est.categoria)}`:''),
     espera:'En espera', sin_turno:'Sin turno activo'
   }[est.estado];
   const nombre = porTrabajador ? f.entidad.nombre : f.entidad.codigo;
   const extra = porTrabajador ? f.entidad.codigo : f.entidad.seccion;
   const conTurno = f.tiempoTurnoMin > 0;
-  return `<tr data-ent="${f.entidad.id}" class="fila-click${seleccionada ? ' fila-sel' : ''}" title="Clic para filtrar el resumen por ${nombre}">
-    <td>${porTrabajador ? '' : `<span class="marca-seccion" style="background:${colorSeccion(f.entidad.seccion)}"></span>`}${nombre}</td>
-    <td>${extra}</td>
+  return `<tr data-ent="${f.entidad.id}" class="fila-click${seleccionada ? ' fila-sel' : ''}" title="Clic para filtrar el resumen por ${escHtml(nombre)}">
+    <td>${porTrabajador ? '' : `<span class="marca-seccion" style="background:${colorSeccion(f.entidad.seccion)}"></span>`}${escHtml(nombre)}</td>
+    <td>${escHtml(extra)}</td>
     <td><span class="badge ${est.estado}"><span class="punto"></span>${etiquetaEstado}</span></td>
     <td class="num">${f.piezasBuenas}</td>
     <td class="num">${conTurno?disp.toFixed(1)+'%':'—'}</td>
@@ -816,7 +816,7 @@ function pintarInforme(cont){
     const ids = new Set(estacionesDeZona(z.id, zonas, estaciones).map(e => e.id));
     const aZ = lista => sumaStatsInforme(lista.filter(a => ids.has(a.turno.estacion_id)));
     return `<tr>
-      <td style="${nivel ? 'padding-left:28px;' : 'font-weight:700;'}">${nivel ? '— ' : ''}${z.titulo}</td>
+      <td style="${nivel ? 'padding-left:28px;' : 'font-weight:700;'}">${nivel ? '— ' : ''}${escHtml(z.titulo)}</td>
       <td class="num">${ids.size}</td>
       <td>${celdaOeeInforme(aZ(sem))}</td>
       <td>${celdaOeeInforme(aZ(mes))}</td>
@@ -866,7 +866,7 @@ function pintarInforme(cont){
     const nTrab = bueno ? m.baten : (m.nTrab - m.baten);
     return `<tr>
       <td class="num">${i + 1}</td>
-      <td><b>${descModelo(m.sku) || m.sku}</b><br><span style="color:var(--ink-suave);font-size:12px;">${m.sku}</span></td>
+      <td><b>${escHtml(descModelo(m.sku) || m.sku)}</b><br><span style="color:var(--ink-suave);font-size:12px;">${escHtml(m.sku)}</span></td>
       <td><span class="${bueno ? 'inf-bueno' : 'inf-malo'}">${fmtDeltaRatio(m.ratio)}</span><br><span style="color:var(--ink-suave);font-size:12px;">${m.n} ciclos</span></td>
       <td class="num">${m.nTrab ? `${nTrab}/${m.nTrab}` : '—'}</td>
       <td>${fases}</td>
@@ -893,7 +893,7 @@ function pintarInforme(cont){
   const htmlMotivos = listaMotivos.length ? listaMotivos.map(([cat, m], i) => {
     const zTop = Object.entries(m.zonas).sort((a, b) => b[1] - a[1])[0];
     return `<tr>
-      <td class="num">${i + 1}</td><td><b>${cat}</b></td><td>${m.rend ? 'Rendimiento' : 'Disponibilidad'}</td>
+      <td class="num">${i + 1}</td><td><b>${escHtml(cat)}</b></td><td>${m.rend ? 'Rendimiento' : 'Disponibilidad'}</td>
       <td><span class="inf-bar" style="width:140px;"><i style="width:${(m.min / maxMotivo * 100).toFixed(0)}%;background:var(--rojo)"></i></span></td>
       <td class="num">${fmtHorasMin(m.min)}</td><td class="num">${m.veces}</td>
       <td class="num">${fmtCron(m.min / m.veces)}</td>
@@ -1161,8 +1161,8 @@ function pintarBandaNave(band, filas, estadoPorEstacion){
     </div>
     <div class="nave-celda ${criticoParado ? 'critica' : ''}">
       <div class="t">Puesto más crítico</div>
-      <div class="v" style="font-size:24px;">${criticoParado ? critico.estacion.codigo : '—'}</div>
-      <div class="s">${criticoParado ? fmtCron(critico.tiempoParadaMin) + ' de parada · ' + (critico.estacion.seccion || '') : 'Sin paradas relevantes'}</div>
+      <div class="v" style="font-size:24px;">${criticoParado ? escHtml(critico.estacion.codigo) : '—'}</div>
+      <div class="s">${criticoParado ? fmtCron(critico.tiempoParadaMin) + ' de parada · ' + escHtml(critico.estacion.seccion || '') : 'Sin paradas relevantes'}</div>
     </div>
     <div class="nave-refresco"><i></i></div>
   `;
@@ -1308,7 +1308,7 @@ async function renderPlanta(cont){
     const pillsCont = document.getElementById('zona-pills');
     if(!pillsCont) return;
     const todas = `<div class="zona-pill ${!filtroNavePlanta?'activo':''}" data-nave="">Todas las naves</div>`;
-    const resto = raicesZonas.map(n => `<div class="zona-pill ${filtroNavePlanta===n.id?'activo':''}" data-nave="${n.id}"><span class="punto"></span>${n.titulo}</div>`).join('');
+    const resto = raicesZonas.map(n => `<div class="zona-pill ${filtroNavePlanta===n.id?'activo':''}" data-nave="${n.id}"><span class="punto"></span>${escHtml(n.titulo)}</div>`).join('');
     pillsCont.innerHTML = todas + resto;
     pillsCont.querySelectorAll('.zona-pill').forEach(p => {
       p.onclick = () => {
@@ -1327,11 +1327,11 @@ async function renderPlanta(cont){
     estadoPrevioPlanta[f.estacion.id] = est.estado;
     return `
       <div class="tile-planta ${cambioEstado ? 'destello' : ''}" data-estado="${est.estado}" data-estacion-id="${f.estacion.id}">
-        <div class="tile-codigo">${f.estacion.codigo}<span class="tile-seccion">${f.estacion.seccion || ''}</span></div>
+        <div class="tile-codigo">${escHtml(f.estacion.codigo)}<span class="tile-seccion">${escHtml(f.estacion.seccion || '')}</span></div>
         <span class="estado-badge ${est.estado}"><span class="punto"></span>${etiquetaEstadoCorta(est.estado, est.categoria)}</span>
         ${est.estado === 'parada' ? `<div class="tile-parada">
           <div class="min"><span class="cron-grande" data-desde="${est.desde || ''}">${Math.round(minutosDesde(est.desde))}</span><small>min parado</small></div>
-          <div class="motivo">${est.categoria || 'Motivo sin registrar'}</div>
+          <div class="motivo">${escHtml(est.categoria || 'Motivo sin registrar')}</div>
         </div>` : ''}
         ${est.desde ? `<div class="tile-cron cron-vivo" data-desde="${est.desde}">${textoCronEstado(est.desde)}</div>` : ''}
         ${est.sku ? `<div class="tile-sku">${escHtml(est.sku)}</div>` : ''}
@@ -1361,7 +1361,7 @@ async function renderPlanta(cont){
     return `
       <div class="zona-caja zona-prof-${profundidad}">
         <div class="zona-caja-cabecera">
-          <span class="zona-caja-titulo">${zona.titulo}</span>
+          <span class="zona-caja-titulo">${escHtml(zona.titulo)}</span>
           <span class="zona-caja-kpi">${kpiTxt}</span>
         </div>
         <div class="zona-caja-cuerpo">${contenidoZonaHtml(zona, profundidad)}</div>
@@ -1379,7 +1379,7 @@ async function renderPlanta(cont){
     const navesVisibles = filtroNavePlanta ? raicesZonas.filter(n => n.id === filtroNavePlanta) : raicesZonas;
     const bloquesNaveHtml = navesVisibles.map((nave) => `
       <div class="nave-bloque">
-        <div class="nave-bloque-titulo">${nave.titulo}</div>
+        <div class="nave-bloque-titulo">${escHtml(nave.titulo)}</div>
         <div class="nave-band" id="nave-band-${nave.id}"></div>
         <div class="zona-caja-cuerpo nave-cuerpo">${contenidoZonaHtml(nave, 0)}</div>
       </div>`).join('');
@@ -1443,7 +1443,7 @@ async function pintarDetallePlanta(f, est){
   const oee = (disp*rend*calidad)/10000;
 
   const etiquetaEstado = {
-    produccion:'En producción', parada:'Parada'+(est.categoria?` · ${est.categoria}`:''),
+    produccion:'En producción', parada:'Parada'+(est.categoria?` · ${escHtml(est.categoria)}`:''),
     espera:'En espera', sin_turno:'Sin turno activo'
   }[est.estado];
 
@@ -1483,7 +1483,7 @@ async function pintarDetallePlanta(f, est){
   const panel = document.getElementById('detalle-planta');
   panel.innerHTML = `
     <button class="detalle-cerrar" id="btn-cerrar-detalle">✕</button>
-    <h2 style="margin-top:6px;">${f.estacion.codigo} <span style="font-weight:400;color:var(--ink-suave);font-size:14px;">· ${f.estacion.seccion}</span></h2>
+    <h2 style="margin-top:6px;">${escHtml(f.estacion.codigo)} <span style="font-weight:400;color:var(--ink-suave);font-size:14px;">· ${escHtml(f.estacion.seccion)}</span></h2>
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:18px;">
       <span class="estado-dot ${est.estado}"></span><strong>${etiquetaEstado}</strong>
       ${est.desde ? `<span style="color:var(--ink-suave);font-size:12.5px;">${textoCronEstado(est.desde)}</span>` : ''}
@@ -1562,7 +1562,7 @@ async function renderConfigTurnos(cont){
         <thead><tr><th>Nombre</th><th>Hora inicio</th><th>Hora fin</th><th>Extra</th><th>Parada programada (min)</th><th></th></tr></thead>
         <tbody>${(turnos||[]).length ? turnos.map(t => `
           <tr>
-            <td>${t.nombre}</td>
+            <td>${escHtml(t.nombre)}</td>
             <td>${t.hora_inicio_std || '—'}</td>
             <td>${t.hora_fin_std || '—'}</td>
             <td>${t.es_extra ? 'Sí' : 'No'}</td>
@@ -1626,7 +1626,7 @@ async function renderConfigMotivos(cont){
         <thead><tr><th>Categoría</th><th>Subtipo</th><th>Requiere comentario</th><th>Resta</th><th></th></tr></thead>
         <tbody>${(motivos||[]).length ? motivos.map(m => `
           <tr>
-            <td>${m.categoria}</td>
+            <td>${escHtml(m.categoria)}</td>
             <td>${m.subtipo || '—'}</td>
             <td>${m.requiere_comentario ? 'Sí' : 'No'}</td>
             <td><select data-afecta="${m.id}" style="padding:6px 8px;font-size:12.5px;">
@@ -1695,7 +1695,7 @@ async function renderConfigSetup(cont){
         <thead><tr><th>Proceso</th><th>Setup estándar (segundos)</th><th></th></tr></thead>
         <tbody>${(procesos||[]).map(p => `
           <tr>
-            <td>${p.nombre}</td>
+            <td>${escHtml(p.nombre)}</td>
             <td class="campo-config"><input type="number" min="0" step="5" placeholder="sin definir" value="${p.setup_estandar_seg ?? ''}" class="input-setup" data-id="${p.id}" style="width:130px;"></td>
             <td><button class="btn-moderno" data-guardar-setup="${p.id}">Guardar</button></td>
           </tr>
@@ -2008,7 +2008,7 @@ async function renderConfigTrabajadores(cont){
   const turnosAsignables = (turnosTipo || []).filter(t => !t.es_extra);
   const opcionesTurno = (seleccionado) => `
     <option value="" ${!seleccionado ? 'selected' : ''}>— Turno 1 por defecto —</option>
-    ${turnosAsignables.map(t => `<option value="${t.id}" ${seleccionado === t.id ? 'selected' : ''}>${t.nombre} (${t.hora_inicio_std?.slice(0,5)}-${t.hora_fin_std?.slice(0,5)})</option>`).join('')}
+    ${turnosAsignables.map(t => `<option value="${t.id}" ${seleccionado === t.id ? 'selected' : ''}>${escHtml(t.nombre)} (${t.hora_inicio_std?.slice(0,5)}-${t.hora_fin_std?.slice(0,5)})</option>`).join('')}
   `;
   cont.innerHTML = `
     <div class="panel">
@@ -2017,9 +2017,9 @@ async function renderConfigTrabajadores(cont){
         <thead><tr><th>Código</th><th>Nombre</th><th>Proceso prioritario</th><th>Turno</th><th>Activo</th><th></th></tr></thead>
         <tbody>${(empleados||[]).length ? empleados.map(e => `
           <tr>
-            <td>${e.codigo}</td>
-            <td>${e.nombre}</td>
-            <td>${nombreProceso(e.proceso_prioritario_id)}</td>
+            <td>${escHtml(e.codigo)}</td>
+            <td>${escHtml(e.nombre)}</td>
+            <td>${escHtml(nombreProceso(e.proceso_prioritario_id))}</td>
             <td><select data-turno="${e.id}">${opcionesTurno(e.turno_tipo_id)}</select></td>
             <td>${e.activo ? 'Sí' : 'No'}</td>
             <td style="display:flex;gap:8px;justify-content:flex-end;">
@@ -2038,7 +2038,7 @@ async function renderConfigTrabajadores(cont){
         <div><label>Proceso prioritario</label>
           <select id="tr-proceso">
             <option value="">— Sin definir —</option>
-            ${(procesos||[]).map(p => `<option value="${p.id}">${p.nombre}</option>`).join('')}
+            ${(procesos||[]).map(p => `<option value="${p.id}">${escHtml(p.nombre)}</option>`).join('')}
           </select>
         </div>
         <div><label>Turno</label>
@@ -2386,10 +2386,10 @@ async function renderConfigPuestos(cont){
         <thead><tr><th>Código</th><th>Sección</th><th>Proceso</th><th>Zona</th><th>Activo</th><th></th></tr></thead>
         <tbody>${(estaciones||[]).length ? estaciones.map(e => `
           <tr>
-            <td>${e.codigo}</td>
-            <td>${e.seccion || '—'}</td>
-            <td>${nombreProceso(e.proceso_id)}</td>
-            <td>${e.zona_id ? nombreZona(e.zona_id) : '—'}</td>
+            <td>${escHtml(e.codigo)}</td>
+            <td>${escHtml(e.seccion || '—')}</td>
+            <td>${escHtml(nombreProceso(e.proceso_id))}</td>
+            <td>${e.zona_id ? escHtml(nombreZona(e.zona_id)) : '—'}</td>
             <td>${e.activa ? 'Sí' : 'No'}</td>
             <td style="display:flex;gap:8px;justify-content:flex-end;">
               <button class="btn-moderno" data-toggle="${e.id}" data-activa="${e.activa}">${e.activa ? 'Desactivar' : 'Activar'}</button>
@@ -2407,7 +2407,7 @@ async function renderConfigPuestos(cont){
         <div><label>Proceso</label>
           <select id="pt-proceso">
             <option value="">— Sin definir —</option>
-            ${(procesos||[]).map(p => `<option value="${p.id}">${p.nombre}</option>`).join('')}
+            ${(procesos||[]).map(p => `<option value="${p.id}">${escHtml(p.nombre)}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -2463,7 +2463,7 @@ async function renderConfigZonas(cont){
     const ids = excluirId ? idsDescendientesZona(excluirId, zonas || []) : new Set();
     return filasArbol
       .filter(fa => !ids.has(fa.zona.id))
-      .map(fa => `<option value="${fa.zona.id}">${'— '.repeat(fa.profundidad)}${fa.zona.titulo}</option>`)
+      .map(fa => `<option value="${fa.zona.id}">${'— '.repeat(fa.profundidad)}${escHtml(fa.zona.titulo)}</option>`)
       .join('');
   };
 
@@ -2483,9 +2483,9 @@ async function renderConfigZonas(cont){
           const padre = (zonas || []).find(z => z.id === fa.zona.zona_padre_id);
           return `
           <tr>
-            <td style="padding-left:${fa.profundidad * 22 + 2}px;">${fa.profundidad > 0 ? '— ' : ''}${fa.zona.titulo}</td>
-            <td>${padre ? padre.titulo : '— raíz —'}</td>
-            <td>${puestos.length ? puestos.map(p => p.codigo).join(', ') : '—'}</td>
+            <td style="padding-left:${fa.profundidad * 22 + 2}px;">${fa.profundidad > 0 ? '— ' : ''}${escHtml(fa.zona.titulo)}</td>
+            <td>${padre ? escHtml(padre.titulo) : '— raíz —'}</td>
+            <td>${puestos.length ? puestos.map(p => escHtml(p.codigo)).join(', ') : '—'}</td>
             <td style="display:flex;gap:8px;justify-content:flex-end;">
               <button class="btn-moderno" data-editar="${fa.zona.id}">Editar título</button>
               <button class="btn-moderno" data-puestos="${fa.zona.id}">+ Puestos</button>
@@ -2545,12 +2545,12 @@ async function renderConfigZonas(cont){
       const panel = document.getElementById('zonas-puestos-panel');
       panel.innerHTML = `
         <div class="panel">
-          <h2>Puestos de "${zona.titulo}"</h2>
+          <h2>Puestos de "${escHtml(zona.titulo)}"</h2>
           <div style="display:flex;flex-wrap:wrap;gap:10px 22px;margin-bottom:16px;">
             ${(estaciones || []).map(e => `
               <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
                 <input type="checkbox" class="chk-puesto-zona" value="${e.id}" ${e.zona_id === zona.id ? 'checked' : ''}>
-                ${e.codigo}${e.zona_id && e.zona_id !== zona.id ? ' (en otra zona)' : ''}
+                ${escHtml(e.codigo)}${e.zona_id && e.zona_id !== zona.id ? ' (en otra zona)' : ''}
               </label>`).join('')}
           </div>
           <button class="btn-moderno primario" id="btn-guardar-puestos-zona">Guardar</button>
@@ -2702,7 +2702,7 @@ function renderConfigOrdenes(cont){
       estadoEl.innerHTML = `Listo: <b>${filasParaImportar.length}</b> líneas de OT detectadas. Al pulsar el botón se <b>borrará todo</b> lo que haya ahora en la tabla "ordenes" y se sustituirá por esto.`;
       btnImportar.disabled = false;
     } catch(err){
-      estadoEl.innerHTML = `<span style="color:var(--rojo);">Error leyendo el archivo: ${err.message}</span>`;
+      estadoEl.innerHTML = `<span style="color:var(--rojo);">Error leyendo el archivo: ${escHtml(err.message)}</span>`;
     }
   };
 
@@ -2725,7 +2725,7 @@ function renderConfigOrdenes(cont){
       }
       estadoEl.innerHTML = `<span style="color:var(--verde);">Importación completada: ${filasParaImportar.length} líneas de OT cargadas.</span>`;
     } catch(err){
-      estadoEl.innerHTML = `<span style="color:var(--rojo);">Error importando: ${err.message}</span>`;
+      estadoEl.innerHTML = `<span style="color:var(--rojo);">Error importando: ${escHtml(err.message)}</span>`;
     } finally {
       btnImportar.disabled = false;
     }
@@ -2823,7 +2823,7 @@ async function exportarSkuIncompletos(estadoEl, btn){
     XLSX.writeFile(wb, 'skus_sin_datos_maestros.xlsx');
     estadoEl.innerHTML = `<span style="color:var(--verde);">Exportado: ${sinSkuMapeo.length} OT sin sku_mapeo, ${sinTiempo.length} OT sin tiempo_min en Tapizado.</span>`;
   } catch(err){
-    estadoEl.innerHTML = `<span style="color:var(--rojo);">Error exportando: ${err.message}</span>`;
+    estadoEl.innerHTML = `<span style="color:var(--rojo);">Error exportando: ${escHtml(err.message)}</span>`;
   } finally {
     if(btn) btn.disabled = false;
   }
@@ -2964,7 +2964,7 @@ async function cargarYPintarTrazabilidad(){
       return query;
     });
   } catch(error){
-    if(cuerpo) cuerpo.innerHTML = `<div class="vacio">Error cargando: ${error.message}</div>`;
+    if(cuerpo) cuerpo.innerHTML = `<div class="vacio">Error cargando: ${escHtml(error.message)}</div>`;
     return;
   }
 
@@ -3117,7 +3117,7 @@ function pintarTablaTraza(){
   ).join('');
   const filasHtml = filas.map(f => `
     <tr>
-      ${COLUMNAS_TRAZA.map(c => `<td class="col-${c.key}${c.num ? ' num' : ''}" style="text-align:${c.num ? 'right' : 'left'};">${f[c.key]}</td>`).join('')}
+      ${COLUMNAS_TRAZA.map(c => `<td class="col-${c.key}${c.num ? ' num' : ''}" style="text-align:${c.num ? 'right' : 'left'};">${escHtml(f[c.key])}</td>`).join('')}
     </tr>`).join('');
 
   cuerpo.innerHTML = `<table><thead><tr>${encabezado}</tr></thead><tbody>${filasHtml}</tbody></table>`;
@@ -3210,7 +3210,7 @@ function renderConfigDescripciones(cont){
       estadoEl.innerHTML = `Listo: <b>${filasParaImportar.length}</b> artículos detectados. Se añadirán o actualizarán en la tabla "descripcion_articulos".`;
       btnImportar.disabled = false;
     } catch(err){
-      estadoEl.innerHTML = `<span style="color:var(--rojo);">Error leyendo el archivo: ${err.message}</span>`;
+      estadoEl.innerHTML = `<span style="color:var(--rojo);">Error leyendo el archivo: ${escHtml(err.message)}</span>`;
     }
   };
 
@@ -3228,7 +3228,7 @@ function renderConfigDescripciones(cont){
       }
       estadoEl.innerHTML = `<span style="color:var(--verde);">Guardado: ${filasParaImportar.length} nombres de artículo actualizados.</span>`;
     } catch(err){
-      estadoEl.innerHTML = `<span style="color:var(--rojo);">Error guardando: ${err.message}</span>`;
+      estadoEl.innerHTML = `<span style="color:var(--rojo);">Error guardando: ${escHtml(err.message)}</span>`;
     } finally {
       btnImportar.disabled = false;
     }
@@ -3457,7 +3457,7 @@ function renderPlanifSemana(panel, plan, filas, empleados){
     </div>
     ${empleados.map(e => `
       <div class="gantt-fila">
-        <div class="gantt-nombre">${e.nombre}</div>
+        <div class="gantt-nombre">${escHtml(e.nombre)}</div>
         <div class="gantt-semana-grid" style="grid-template-columns:repeat(${dias.length},1fr);align-items:end;height:40px;">
           ${dias.map(d => {
             const h = horasPorCelda[e.id + '|' + d] || 0;
@@ -3595,7 +3595,7 @@ async function renderPlanifDia(panel, plan, filas, empleados, filasPendientes){
       const suyas = filas.filter(f => f.empleado_id === e.id);
       return `
       <div class="gantt-dia-fila">
-        <div class="gantt-dia-nombre">${e.nombre}</div>
+        <div class="gantt-dia-nombre">${escHtml(e.nombre)}</div>
         <div class="gantt-dia-scroll">
           <div class="gantt-pista-grande" data-emp="${e.id}" style="width:${anchoTotal}px;">
             ${separadoresDiaHtml(dias, anchoDia, false)}
@@ -3749,15 +3749,15 @@ async function pintarDetallePlanifBloque(f, ultimaFechaPorOt){
   const panel = document.getElementById('detalle-planta');
   panel.innerHTML = `
     <button class="detalle-cerrar" id="btn-cerrar-detalle">✕</button>
-    <h2 style="margin-top:6px;">OT ${f.numero_ot}</h2>
+    <h2 style="margin-top:6px;">OT ${escHtml(f.numero_ot)}</h2>
     <div style="color:var(--ink-suave);font-size:13px;margin-bottom:18px;">
-      ${f.codigo_programa || '—'} · ${f.empleados ? f.empleados.nombre : '—'} · ${f.fecha ? fmtFechaEs(f.fecha) : 'sin tapicero asignado'}
+      ${escHtml(f.codigo_programa || '—')} · ${f.empleados ? escHtml(f.empleados.nombre) : '—'} · ${f.fecha ? fmtFechaEs(f.fecha) : 'sin tapicero asignado'}
     </div>
     <div style="font-size:13.5px;color:var(--ink-2);line-height:1.9;">
       SKU: <b>${escHtml(f.sku || f.sku_raiz || '—')}</b><br>
-      Descripción: <b>${descripcion}</b><br>
+      Descripción: <b>${escHtml(descripcion)}</b><br>
       Cantidad: <b>${f.cantidad != null ? f.cantidad : '—'} uds</b><br>
-      Tipo de OT: <b>${f.tipo_ot || '—'}</b><br>
+      Tipo de OT: <b>${escHtml(f.tipo_ot || '—')}</b><br>
       Horario previsto: <b>${f.hora_inicio && f.hora_fin ? `${fmtHoraCorta(f.hora_inicio)} – ${fmtHoraCorta(f.hora_fin)}` : '—'}</b><br>
       Tiempo estimado: <b>${f.tiempo_estimado_min != null ? Math.round(f.tiempo_estimado_min) + ' min' : '—'}</b><br>
       Tiempo estándar: <b>${f.tiempo_estandar_min != null ? f.tiempo_estandar_min + ' min' : '—'}</b><br>
@@ -3934,11 +3934,11 @@ function renderPlanifAhora(panel, filas, empleados){
           const actual = filas.find(f => f.empleado_id === e.id && f.fecha === hoyIso &&
             new Date(f.hora_inicio) <= ahora && ahora < new Date(f.hora_fin));
           if(!actual){
-            return `<tr><td>${e.nombre}</td><td colspan="4" style="color:var(--ink-suave);">Sin OT prevista a esta hora</td></tr>`;
+            return `<tr><td>${escHtml(e.nombre)}</td><td colspan="4" style="color:var(--ink-suave);">Sin OT prevista a esta hora</td></tr>`;
           }
           return `<tr>
-            <td>${e.nombre}</td>
-            <td>${actual.numero_ot}</td>
+            <td>${escHtml(e.nombre)}</td>
+            <td>${escHtml(actual.numero_ot)}</td>
             <td>${actual.codigo_programa || '—'}</td>
             <td>${fmtHoraCorta(actual.hora_inicio)} – ${fmtHoraCorta(actual.hora_fin)}</td>
             <td>${actual.tipo_ot || '—'}</td>
