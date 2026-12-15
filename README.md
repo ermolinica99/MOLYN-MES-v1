@@ -33,3 +33,10 @@ Las tablas nuevas nacen con RLS activado: hay que desactivarlo por tabla. Column
 - **Texto escapado** con `escHtml()` al pintar lo que escribe la tablet (OT, SKU, comentarios) y los datos de órdenes.
 - **Validación en la base de datos**: `sql/05_validar_texto.sql` rechaza `< > " ' \`` en OT/SKU y `< >` en comentarios aunque se llame a la API directamente con la cuenta `planta`.
 - `sql/04_vincular_monitor.sql`: tabla para vincular un monitor desde la tablet.
+
+### Segundo factor (MFA) para Dirección
+- Las cuentas de **Dirección** (incluido el superusuario) entran con contraseña **y** un código de 6 dígitos de una app de autenticación (TOTP). La primera vez se pide dar de alta el móvil (QR en pantalla); en los accesos siguientes, solo el código. La cuenta de **planta** sigue con solo contraseña (tablets y monitores).
+- Se exige en tres capas: la pantalla de acceso (`auth.js`), la **base de datos** (`sql/06_mfa_obligatorio.sql`: sin segundo factor el rol `direccion` no ve nada) y la **Edge Function** `admin-usuarios` (rechaza al superusuario sin segundo factor).
+- Orden de puesta en marcha: 1) fusionar la web; 2) comprobar en Supabase → Authentication → Multi-Factor que TOTP está activado; 3) entrar con cada cuenta de Dirección y dar de alta el móvil; 4) desplegar de nuevo la Edge Function; 5) ejecutar `sql/06_mfa_obligatorio.sql`.
+- **Móvil perdido**: el superusuario pulsa «Quitar 2 pasos» en Configuración → Cuentas (la persona lo vuelve a configurar al entrar). Si es el propio superusuario quien lo pierde, se quita desde Supabase → Authentication → Users → el usuario → Remove MFA factor (o `delete from auth.mfa_factors where user_id = '…'`). Conviene tener una segunda cuenta de Dirección de respaldo.
+

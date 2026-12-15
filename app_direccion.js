@@ -2200,16 +2200,18 @@ async function renderConfigCuentas(cont){
     <div class="panel">
       <h2>Cuentas de acceso</h2>
       <table>
-        <thead><tr><th>Correo</th><th>Rol</th><th>Estado</th><th>Último acceso</th><th></th></tr></thead>
+        <thead><tr><th>Correo</th><th>Rol</th><th>2 pasos</th><th>Estado</th><th>Último acceso</th><th></th></tr></thead>
         <tbody>${resp.cuentas.map(c => `
           <tr>
             <td>${escCuenta(c.email)}${c.id === resp.yo ? ' <small>(tú)</small>' : ''}</td>
             <td>${rolTxt(c)}</td>
+            <td>${c.rol === 'direccion' ? (c.mfa ? 'Activado' : 'Pendiente') : '—'}</td>
             <td>${c.activo ? 'Activa' : 'Desactivada'}</td>
             <td>${fmt(c.ultimo_acceso)}</td>
             <td><div style="display:flex;gap:8px;justify-content:flex-end;">${c.id === resp.yo ? '' : `
               <button class="btn-moderno" data-activar="${c.id}" data-activo="${c.activo}" data-email="${escCuenta(c.email)}">${c.activo ? 'Desactivar' : 'Activar'}</button>
-              <button class="btn-moderno" data-reset="${c.id}" data-email="${escCuenta(c.email)}">Restablecer contraseña</button>`}
+              <button class="btn-moderno" data-reset="${c.id}" data-email="${escCuenta(c.email)}">Restablecer contraseña</button>
+              ${c.mfa ? `<button class="btn-moderno" data-quitar-mfa="${c.id}" data-email="${escCuenta(c.email)}">Quitar 2 pasos</button>` : ''}`}
             </div></td>
           </tr>`).join('')}
         </tbody>
@@ -2242,6 +2244,14 @@ async function renderConfigCuentas(cont){
       const activar = b.dataset.activo !== 'true';
       if(!confirm(`¿${activar ? 'Activar' : 'Desactivar'} la cuenta ${b.dataset.email}?`)) return;
       try { await llamarAdminUsuarios({ accion: 'activar', id: b.dataset.activar, activo: activar }); }
+      catch(e){ alert('Error: ' + e.message); return; }
+      renderConfigCuentas(cont);
+    };
+  });
+  cont.querySelectorAll('[data-quitar-mfa]').forEach(b => {
+    b.onclick = async () => {
+      if(!confirm(`¿Quitar la verificación en dos pasos de ${b.dataset.email}? Tendrá que configurarla de nuevo al entrar. Hazlo solo si ha perdido el móvil.`)) return;
+      try { await llamarAdminUsuarios({ accion: 'quitar_mfa', id: b.dataset.quitarMfa }); }
       catch(e){ alert('Error: ' + e.message); return; }
       renderConfigCuentas(cont);
     };
