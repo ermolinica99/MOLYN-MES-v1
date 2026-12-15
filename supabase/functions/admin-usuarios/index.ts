@@ -8,6 +8,9 @@
 //   { accion: 'crear', email, rol }            rol: 'planta' | 'direccion'  → devuelve contraseña temporal
 //   { accion: 'activar', id, activo }          activar / desactivar una cuenta
 //   { accion: 'restablecer', id }              nueva contraseña temporal
+//   { accion: 'quitar_mfa', id }               borra el segundo factor de otra cuenta (móvil perdido); la persona lo vuelve a dar de alta al entrar
+//
+// Todas exigen que el token del superusuario sea de nivel aal2, es decir, que haya pasado el segundo factor.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const ORIGENES = [
@@ -52,6 +55,14 @@ function contrasenaTemporal(): string {
   return chars.join('');
 }
 
+// Nivel de autenticación del token (aal1 = solo contraseña, aal2 = contraseña + segundo factor). El token ya se validó con getUser.
+function aalDe(token: string): string | null {
+  try {
+    const b = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(b.padEnd(b.length + ((4 - (b.length % 4)) % 4), '='))).aal ?? null;
+  } catch { return null; }
+}
+
 function resumen(u: any) {
   const baneado = u.banned_until && new Date(u.banned_until).getTime() > Date.now();
   return {
@@ -62,6 +73,7 @@ function resumen(u: any) {
     activo: !baneado,
     ultimo_acceso: u.last_sign_in_at ?? null,
     creado: u.created_at,
+    mfa: Array.isArray(u.factors) && u.factors.some((f: any) => f.status === 'verified'),
   };
 }
 
@@ -76,6 +88,8 @@ Deno.serve(async (req) => {
   const yo = dato?.user;
   if (errSesion || !yo) return responder(req, 401, { error: 'Sesión no válida' });
   if (yo.app_metadata?.superadmin !== true) return responder(req, 403, { error: 'Solo el superusuario puede gestionar cuentas' });
+
+  if (aalDe(token) !== 'aal2') return responder(req, 403, { error: 'Hace falta la verificación en dos pasos' });
 
   let p: any;
   try { p = await req.json(); } catch { return responder(req, 400, { error: 'Petición no válida' }); }
@@ -100,6 +114,19 @@ Deno.serve(async (req) => {
       if (error) return responder(req, 400, { error: error.message });
       registro(email);
       return responder(req, 200, { email, rol: p.rol, password });
+    }
+
+    if (p.accion === 'quitar_mfa') {
+      if (!UUID.test(String(p.id ?? ''))) return responder(req, 400, { error: 'Cuenta no válida' });
+      if (p.id === yo.id) return responder(req, 400, { error: 'Tu propio segundo factor se quita desde el panel de Supabase' });
+      const { data, error } = await admin.auth.admin.mfa.listFactors({ userId: p.id });
+      if (error) throw error;
+      for (const f of data?.factors ?? []) {
+        const { error: e2 } = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: p.id });
+        if (e2) throw e2;
+      }
+      registro(`${p.id} mfa quitado`);
+      return responder(req, 200, { ok: true });
     }
 
     if (p.accion === 'activar' || p.accion === 'restablecer') {
