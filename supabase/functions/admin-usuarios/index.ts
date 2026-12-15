@@ -73,7 +73,6 @@ function resumen(u: any) {
     activo: !baneado,
     ultimo_acceso: u.last_sign_in_at ?? null,
     creado: u.created_at,
-    mfa: Array.isArray(u.factors) && u.factors.some((f: any) => f.status === 'verified'),
   };
 }
 
@@ -99,7 +98,17 @@ Deno.serve(async (req) => {
     if (p.accion === 'listar') {
       const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
       if (error) throw error;
-      const cuentas = data.users.map(resumen).sort((a, b) => (a.email ?? '').localeCompare(b.email ?? ''));
+      // listUsers no siempre trae los factores: se consultan uno a uno (solo cuentas de Dirección, que son pocas)
+      const cuentas = await Promise.all(data.users.map(async (u: any) => {
+        const r: any = resumen(u);
+        r.mfa = false;
+        if (u.app_metadata?.role === 'direccion') {
+          const { data: f } = await admin.auth.admin.mfa.listFactors({ userId: u.id });
+          r.mfa = (f?.factors ?? []).some((x: any) => x.status === 'verified');
+        }
+        return r;
+      }));
+      cuentas.sort((a: any, b: any) => (a.email ?? '').localeCompare(b.email ?? ''));
       return responder(req, 200, { cuentas, yo: yo.id });
     }
 
