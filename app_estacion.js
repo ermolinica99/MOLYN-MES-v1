@@ -39,6 +39,18 @@ function cambiarEstacion(){
 }
 
 async function init(){
+  // Cuenta de dispositivo: estación fijada por la cuenta
+  const disp = window.molynDispositivo;
+  if(disp){
+    const { data: e } = await sb.from('estaciones').select('id, codigo').eq('id', disp.estacion_id).maybeSingle();
+    if(!e){ document.body.insertAdjacentHTML('beforeend', '<div style="padding:24px;">Esta cuenta está ligada a una estación que ya no existe. Avisa a Dirección.</div>'); return; }
+    estacion = { id: e.id, codigo: e.codigo };
+    try{ localStorage.setItem('dashboard_estacion', JSON.stringify(estacion)); }catch(err){}
+    history.replaceState(null, '', location.pathname);
+    await cargarCatalogos();
+    renderHeaderYLoop();
+    return;
+  }
   // También se puede forzar abriendo la dirección con ?cambiar
   if(new URLSearchParams(location.search).has('cambiar')){
     try{ localStorage.removeItem('dashboard_estacion'); }catch(e){}
@@ -311,8 +323,8 @@ function renderHeaderYLoop(){
       <div class="estacion" id="titulo-estacion">${escHtml(estacion.codigo)}</div>
       <div class="acciones">
         <div class="fecha" id="fecha">-</div>
-        <button class="btn-cambiar" id="btn-qr-tablet" type="button">QR para la tablet</button>
-        <button class="btn-cambiar" id="btn-cambiar-estacion" type="button">Cambiar estación</button>
+        <button class="btn-cambiar" id="btn-qr-tablet"${window.molynDispositivo ? ' hidden style="display:none"' : ''} type="button">QR para la tablet</button>
+        <button class="btn-cambiar" id="btn-cambiar-estacion"${window.molynDispositivo ? ' hidden style="display:none"' : ''} type="button">Cambiar estación</button>
       </div>
     </header>
     <main id="main-contenido">
@@ -354,7 +366,7 @@ async function cargarYPintar(){
     main.innerHTML = `<div class="panel" style="grid-column: 1 / -1;"><div class="sin-turno">
       <div class="titulo">SIN TURNO ACTIVO</div>
       <div class="sub">Esta estación no tiene ningún turno abierto ahora mismo</div>
-      <button class="btn-cambiar" type="button" data-cambiar-estacion>¿Estación equivocada? Cambiar</button>
+      <button class="btn-cambiar" type="button" data-cambiar-estacion${window.molynDispositivo ? ' hidden style="display:none"' : ''}>¿Estación equivocada? Cambiar</button>
     </div></div>`;
     return;
   }
@@ -382,7 +394,7 @@ async function cargarYPintar(){
       main.innerHTML = `<div class="panel" style="grid-column: 1 / -1;"><div class="sin-turno">
         <div class="titulo">SIN TURNO ACTIVO</div>
         <div class="sub">El turno anterior se cerró solo por llevar más de 3 horas sin actividad</div>
-        <button class="btn-cambiar" type="button" data-cambiar-estacion>¿Estación equivocada? Cambiar</button>
+        <button class="btn-cambiar" type="button" data-cambiar-estacion${window.molynDispositivo ? ' hidden style="display:none"' : ''}>¿Estación equivocada? Cambiar</button>
       </div></div>`;
       return;
     }

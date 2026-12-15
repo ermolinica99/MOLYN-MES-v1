@@ -2194,7 +2194,10 @@ async function renderConfigCuentas(cont){
     return;
   }
   const fmt = (f) => f ? new Date(f).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : 'Nunca';
-  const rolTxt = (c) => c.superadmin ? 'Superusuario' : (c.rol === 'direccion' ? 'Dirección' : c.rol === 'planta' ? 'Planta' : 'Sin rol');
+  const estPorId = {}; (resp.estaciones || []).forEach(e => { estPorId[e.id] = e.codigo; });
+  const rolTxt = (c) => c.superadmin ? 'Superusuario' : (c.rol === 'direccion' ? 'Dirección' : c.rol === 'planta'
+    ? (c.dispositivo ? `Planta · ${c.dispositivo === 'monitor' ? 'Monitor' : 'Tablet'} · ${escCuenta(estPorId[c.estacion_id] || ('estación ' + c.estacion_id))}` : 'Planta (compartida)')
+    : 'Sin rol');
   cont.innerHTML = `
     <div id="zona-pass"></div>
     <div class="panel">
@@ -2224,11 +2227,20 @@ async function renderConfigCuentas(cont){
         <div><label>Correo</label><input id="cu-email" type="text" inputmode="email" autocomplete="off"></div>
         <div><label>Rol</label>
           <select id="cu-rol">
-            <option value="planta">Planta (tablets y monitores)</option>
+            <option value="planta">Planta (tablet o monitor)</option>
             <option value="direccion">Dirección</option>
           </select>
         </div>
       </div>
+      <div id="cu-disp-fila" class="campo-config" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:end;margin-top:14px;">
+        <div><label>Dispositivo</label>
+          <select id="cu-disp"><option value="tablet">Tablet del operario</option><option value="monitor">Monitor de estación</option></select>
+        </div>
+        <div><label>Estación</label>
+          <select id="cu-est">${(resp.estaciones || []).map(e => `<option value="${e.id}">${escCuenta(e.codigo)}</option>`).join('')}</select>
+        </div>
+      </div>
+      <p style="margin-top:10px;color:#6C6C66;font-size:13px;">Una cuenta por dispositivo: solo ve y escribe datos de su estación. Usa un correo de un buzón que controles (por ejemplo tucorreo+tablet-tapicero10@dominio), porque a ese buzón llegarían los avisos de recuperación de contraseña.</p>
       <button class="btn-moderno primario" id="btn-crear-cuenta" style="margin-top:16px;">Crear cuenta</button>
     </div>
   `;
@@ -2265,13 +2277,25 @@ async function renderConfigCuentas(cont){
       } catch(e){ alert('Error: ' + e.message); }
     };
   });
+  const filaDisp = document.getElementById('cu-disp-fila');
+  const selRol = document.getElementById('cu-rol');
+  selRol.onchange = () => { filaDisp.style.display = selRol.value === 'planta' ? 'grid' : 'none'; };
   document.getElementById('btn-crear-cuenta').onclick = async () => {
     const email = document.getElementById('cu-email').value.trim();
     const rol = document.getElementById('cu-rol').value;
     if(!email){ alert('Escribe el correo.'); return; }
-    if(!confirm(`¿Crear la cuenta ${email} con rol ${rol === 'planta' ? 'Planta' : 'Dirección'}?`)) return;
+    const body = { accion: 'crear', email, rol };
+    let desc = rol === 'planta' ? 'Planta' : 'Dirección';
+    if(rol === 'planta'){
+      const sel = document.getElementById('cu-est');
+      if(!sel.value){ alert('Elige la estación.'); return; }
+      body.dispositivo = document.getElementById('cu-disp').value;
+      body.estacion_id = Number(sel.value);
+      desc += ` · ${body.dispositivo} · ${sel.options[sel.selectedIndex].text}`;
+    }
+    if(!confirm(`¿Crear la cuenta ${email} con rol ${desc}?`)) return;
     try {
-      const r = await llamarAdminUsuarios({ accion: 'crear', email, rol });
+      const r = await llamarAdminUsuarios(body);
       await renderConfigCuentas(cont);
       mostrarPass('Cuenta creada', r.email, r.password);
     } catch(e){ alert('Error: ' + e.message); }

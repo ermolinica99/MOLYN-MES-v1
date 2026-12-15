@@ -5,7 +5,7 @@
 //
 // Acciones (POST, JSON):
 //   { accion: 'listar' }
-//   { accion: 'crear', email, rol }            rol: 'planta' | 'direccion'  → devuelve contraseña temporal
+//   { accion: 'crear', email, rol [, dispositivo: 'tablet'|'monitor', estacion_id] }   rol: 'planta' | 'direccion'  → devuelve contraseña temporal
 //   { accion: 'activar', id, activo }          activar / desactivar una cuenta
 //   { accion: 'restablecer', id }              nueva contraseña temporal
 //   { accion: 'quitar_mfa', id }               borra el segundo factor de otra cuenta (móvil perdido); la persona lo vuelve a dar de alta al entrar
@@ -69,6 +69,8 @@ function resumen(u: any) {
     id: u.id,
     email: u.email,
     rol: u.app_metadata?.role ?? null,
+    dispositivo: u.app_metadata?.dispositivo ?? null,
+    estacion_id: u.app_metadata?.estacion_id ?? null,
     superadmin: u.app_metadata?.superadmin === true,
     activo: !baneado,
     ultimo_acceso: u.last_sign_in_at ?? null,
@@ -109,16 +111,27 @@ Deno.serve(async (req) => {
         return r;
       }));
       cuentas.sort((a: any, b: any) => (a.email ?? '').localeCompare(b.email ?? ''));
-      return responder(req, 200, { cuentas, yo: yo.id });
+      const { data: estaciones } = await admin.from('estaciones').select('id, codigo').eq('activa', true).order('codigo');
+      return responder(req, 200, { cuentas, yo: yo.id, estaciones: estaciones ?? [] });
     }
 
     if (p.accion === 'crear') {
       const email = String(p.email ?? '').trim().toLowerCase();
       if (!EMAIL.test(email)) return responder(req, 400, { error: 'Correo no válido' });
       if (!ROLES.includes(p.rol)) return responder(req, 400, { error: 'Rol no válido' });
+      // Cuenta de planta ligada a un dispositivo: tablet o monitor, de una estación concreta
+      const meta: any = { role: p.rol };
+      if (p.rol === 'planta' && (p.dispositivo != null || p.estacion_id != null)) {
+        if (!['tablet', 'monitor'].includes(p.dispositivo)) return responder(req, 400, { error: 'Dispositivo no válido' });
+        const eid = Number(p.estacion_id);
+        if (!Number.isInteger(eid) || eid <= 0) return responder(req, 400, { error: 'Estación no válida' });
+        const { data: est } = await admin.from('estaciones').select('id').eq('id', eid).maybeSingle();
+        if (!est) return responder(req, 400, { error: 'La estación no existe' });
+        meta.dispositivo = p.dispositivo; meta.estacion_id = eid;
+      }
       const password = contrasenaTemporal();
       const { error } = await admin.auth.admin.createUser({
-        email, password, email_confirm: true, app_metadata: { role: p.rol },
+        email, password, email_confirm: true, app_metadata: meta,
       });
       if (error) return responder(req, 400, { error: error.message });
       registro(email);

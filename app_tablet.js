@@ -112,8 +112,19 @@ function htmlInfoOT(){
 
 /* ============ ARRANQUE ============ */
 async function init(){
+  // Cuenta de dispositivo: la estación viene fijada por la cuenta y no se puede cambiar
+  const disp = window.molynDispositivo;
+  if(disp){
+    const { data: e } = await sb.from('estaciones').select('id, codigo, proceso_id, procesos(nombre)').eq('id', disp.estacion_id).maybeSingle();
+    if(!e){ app.innerHTML = '<div class="card" style="margin:24px;">Esta cuenta está ligada a una estación que ya no existe. Avisa a Dirección.</div>'; return; }
+    const fijada = { id: e.id, codigo: e.codigo, proceso_id: e.proceso_id, proceso_nombre: e.procesos?.nombre || '' };
+    if(!state.estacion || state.estacion.id !== e.id){ state.turno = null; localStorage.removeItem('turno_actual'); }
+    state.estacion = fijada;
+    localStorage.setItem('estacion', JSON.stringify(fijada));
+    if(new URLSearchParams(location.search).has('est')) history.replaceState(null, '', location.pathname);
+  }
   // Configuración automática al abrir la dirección de un QR: ...?est=CODIGO
-  const estQr = new URLSearchParams(location.search).get('est');
+  const estQr = window.molynDispositivo ? null : new URLSearchParams(location.search).get('est');
   if(estQr){
     const { data: todas } = await sb.from('estaciones').select('id, codigo, proceso_id, procesos(nombre)').eq('activa', true);
     const e = (todas || []).find(x => String(x.codigo).toLowerCase() === estQr.trim().toLowerCase());
@@ -218,8 +229,8 @@ async function renderIniciarTurno(){
     <header>
       <div class="estacion">${escHtml(state.estacion.codigo)}<small>${escHtml(state.estacion.proceso_nombre)}</small></div>
       <div class="reloj" id="reloj">${fmtReloj()}</div>
-      <button class="link" id="btn-vincular-monitor">Vincular monitor</button>
-      <button class="link" id="btn-cambiar-estacion">Cambiar estación</button>
+      <button class="link" id="btn-vincular-monitor"${window.molynDispositivo ? ' hidden style="display:none"' : ''}>Vincular monitor</button>
+      <button class="link" id="btn-cambiar-estacion"${window.molynDispositivo ? ' hidden style="display:none"' : ''}>Cambiar estación</button>
     </header>
     <main>
       <div class="card">
