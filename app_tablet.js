@@ -112,6 +112,8 @@ function htmlInfoOT(){
 
 /* ============ ARRANQUE ============ */
 async function init(){
+  // pide al navegador que no borre la estación guardada (Safari limpia los datos de webs que no se usan)
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   // Configuración automática al abrir la dirección de un QR: ...?est=CODIGO
   const estQr = new URLSearchParams(location.search).get('est');
   if(estQr){
@@ -208,23 +210,17 @@ async function renderSetupEstacion(){
 
 /* ============ PANTALLA: INICIAR TURNO ============ */
 async function renderIniciarTurno(){
-  let [{ data: empleados, error: e1 }, { data: turnosTipo, error: e2 }, { data: estacionesTodas }] = await Promise.all([
-    sb.from('empleados').select('id, codigo, nombre, estacion_habitual_id').eq('activo', true).order('codigo'),
-    sb.from('turnos_tipo').select('id, nombre').order('id'),
-    sb.from('estaciones').select('id, codigo, proceso_id, procesos(nombre)').eq('activa', true).order('codigo')
+  const [{ data: empleados, error: e1 }, { data: turnosTipo, error: e2 }] = await Promise.all([
+    sb.from('empleados').select('id, codigo, nombre').eq('activo', true).order('codigo'),
+    sb.from('turnos_tipo').select('id, nombre').order('id')
   ]);
-  if(e1){   // la columna estacion_habitual_id aún no existe: se trabaja sin estación habitual
-    ({ data: empleados, error: e1 } = await sb.from('empleados').select('id, codigo, nombre').eq('activo', true).order('codigo'));
-  }
   if(e1 || e2){ app.innerHTML = errorBox(e1 || e2); return; }
-  estacionesTodas = estacionesTodas || [];
 
   app.innerHTML = `
     <header>
       <div class="estacion">${escHtml(state.estacion.codigo)}<small>${escHtml(state.estacion.proceso_nombre)}</small></div>
       <div class="reloj" id="reloj">${fmtReloj()}</div>
       <button class="link" id="btn-vincular-monitor">Vincular monitor</button>
-      <button class="link" id="btn-cambiar-estacion">Cambiar estación</button>
     </header>
     <main>
       <div class="card">
@@ -234,12 +230,6 @@ async function renderIniciarTurno(){
           <label>Empleado</label>
           <select id="sel-empleado">
             ${empleados.map(e => `<option value="${e.id}">${e.codigo} — ${e.nombre}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field">
-          <label>Estación</label>
-          <select id="sel-estacion-turno">
-            ${estacionesTodas.map(x => `<option value="${x.id}" ${x.id === state.estacion.id ? 'selected' : ''}>${escHtml(x.codigo)}${x.procesos?.nombre ? ' — ' + escHtml(x.procesos.nombre) : ''}</option>`).join('')}
           </select>
         </div>
         <div class="field">
@@ -268,29 +258,27 @@ async function renderIniciarTurno(){
     const e = empleados.find(x => String(x.codigo).toLowerCase() === codigo);
     if(!e) return m ? 'Ese QR no corresponde a ningún operario activo.' : 'Eso no es el QR de un operario.';
     document.getElementById('sel-empleado').value = String(e.id);
-    // su estación habitual (si la tiene) se propone en el selector; puede cambiarla antes de empezar
-    if(e.estacion_habitual_id && estacionesTodas.some(x => x.id === e.estacion_habitual_id)){
-      document.getElementById('sel-estacion-turno').value = String(e.estacion_habitual_id);
-    }
-    toast('Hola, ' + e.nombre + '. Comprueba estación y turno y pulsa «Comenzar turno».');
+    toast('Hola, ' + e.nombre + '. Comprueba el turno y pulsa «Comenzar turno».');
     return null;
   }, { titulo: 'Escanear mi QR de operario', ayuda: 'Apunta la cámara a tu QR personal (o escribe tu código)' });
-  document.getElementById('btn-cambiar-estacion').onclick = () => {
-    localStorage.removeItem('estacion');
-    state.estacion = null;
-    init();
-  };
+  // La estación de la tablet es fija. Para cambiarla (poco habitual) hay que mantener pulsado el nombre de la estación 3 segundos.
+  let pulsacion = null;
+  const nombreEst = document.querySelector('header .estacion');
+  const cancelarPulsacion = () => { clearTimeout(pulsacion); pulsacion = null; };
+  nombreEst.addEventListener('pointerdown', () => {
+    pulsacion = setTimeout(() => {
+      if(!confirm('¿Cambiar la estación de esta tablet? Solo hay que hacerlo si la tablet se traslada a otro puesto.')) return;
+      localStorage.removeItem('estacion');
+      state.estacion = null;
+      init();
+    }, 3000);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => nombreEst.addEventListener(ev, cancelarPulsacion));
 
   document.getElementById('btn-empezar').onclick = async () => {
     const empleado_id = parseInt(document.getElementById('sel-empleado').value);
     const empleado_nombre = document.getElementById('sel-empleado').selectedOptions[0].textContent;
     const turno_tipo_id = parseInt(document.getElementById('sel-turno').value);
-    // si ha elegido otra estación, esta tablet pasa a trabajar en ella
-    const estElegida = estacionesTodas.find(x => String(x.id) === document.getElementById('sel-estacion-turno').value);
-    if(estElegida && estElegida.id !== state.estacion.id){
-      state.estacion = { id: estElegida.id, codigo: estElegida.codigo, proceso_id: estElegida.proceso_id, proceso_nombre: estElegida.procesos?.nombre || '' };
-      localStorage.setItem('estacion', JSON.stringify(state.estacion));
-    }
 
     // ¿Hay ya un turno abierto para este empleado en esta estación?
     const { data: abiertos } = await sb.from('turnos')
