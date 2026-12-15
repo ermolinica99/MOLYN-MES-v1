@@ -74,10 +74,12 @@ begin
     loop
       execute format('select count(*) from public.%I', t.nombre) into total;
       select a.attname::text into col from pg_attribute a
-        where a.attrelid = ('public.' || quote_ident(t.nombre))::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum limit 1;
+        where a.attrelid = ('public.' || quote_ident(t.nombre))::regclass and a.attnum > 0 and not a.attisdropped
+          and a.attidentity = '' and a.attgenerated = ''   -- sin columnas de identidad/generadas (no se pueden modificar)
+        order by a.attnum limit 1;
       l := pg_temp.probar(ident.pgrol, ident.claims, 'select', t.nombre, col);
       i := pg_temp.probar(ident.pgrol, ident.claims, 'insert', t.nombre, col);
-      u := pg_temp.probar(ident.pgrol, ident.claims, 'update', t.nombre, col);
+      u := case when col is null then 'ok:0' else pg_temp.probar(ident.pgrol, ident.claims, 'update', t.nombre, col) end;
       d := pg_temp.probar(ident.pgrol, ident.claims, 'delete', t.nombre, col);
       if total = 0 then
         if u = 'ok:0' or u like 'ok:%' then u := 'vacía'; end if;
