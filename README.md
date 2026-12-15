@@ -46,3 +46,13 @@ Configuración → «QR de operarios» imprime un QR personal por operario activ
 
 ### Estación fija en la tablet
 Una tablet se configura una vez (escaneando el QR del puesto o eligiéndolo) y desde entonces arranca siempre en esa estación. No hay botón «Cambiar estación» a la vista: si la tablet se traslada, se mantiene pulsado el nombre de la estación 3 segundos (o se abre con `?cambiar`). En iPad/iPhone conviene «Añadir a pantalla de inicio»: Safari puede borrar los datos de webs que no se usan en una semana.
+
+### Escaneo de secretos (gitleaks)
+Se ha pasado gitleaks (última versión, reglas por defecto) sobre **todo el historial de git** (36 commits) y sobre los archivos actuales. Solo detecta la clave `sb_publishable_…` de Supabase, que es pública por diseño (va en el navegador; la protección real es RLS), y `.gitleaks.toml` permite exactamente ese formato. Resultado con esa configuración: **0 hallazgos**. Una clave `service_role`, un token de GitHub u otro secreto seguiría detectándose (comprobado con una clave falsa). Para repetirlo:
+```bash
+gitleaks git . --log-opts="--all" -c .gitleaks.toml
+gitleaks dir . -c .gitleaks.toml
+```
+
+### Escapado de HTML
+Todo texto que viene de la base de datos (nombres, códigos, zonas, motivos, OT, SKU, mensajes de error…) se escapa con `escHtml` antes de insertarse con `innerHTML` en Dirección, tablet y monitor. Se comprobó con datos de prueba envenenados (`<i class="PWN">` en todos los campos de texto): 0 elementos inyectados en todas las pantallas. La política de seguridad del navegador (CSP) queda como segunda barrera.

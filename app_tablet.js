@@ -172,7 +172,7 @@ async function renderSetupEstacion(){
         <div class="field">
           <label>Estación</label>
           <select id="sel-estacion">
-            ${estaciones.map(e => `<option value="${e.id}" data-proceso="${e.proceso_id}" data-proceso-nombre="${e.procesos?.nombre || ''}" data-codigo="${e.codigo}">${e.codigo} — ${e.procesos?.nombre || ''}</option>`).join('')}
+            ${estaciones.map(e => `<option value="${e.id}" data-proceso="${e.proceso_id}" data-proceso-nombre="${escHtml(e.procesos?.nombre || '')}" data-codigo="${escHtml(e.codigo)}">${escHtml(e.codigo)} — ${escHtml(e.procesos?.nombre || '')}</option>`).join('')}
           </select>
         </div>
         <button class="btn btn-terracota btn-grande" id="btn-confirmar-estacion">Confirmar estación</button>
@@ -229,13 +229,13 @@ async function renderIniciarTurno(){
         <div class="field">
           <label>Empleado</label>
           <select id="sel-empleado">
-            ${empleados.map(e => `<option value="${e.id}">${e.codigo} — ${e.nombre}</option>`).join('')}
+            ${empleados.map(e => `<option value="${e.id}">${escHtml(e.codigo)} — ${escHtml(e.nombre)}</option>`).join('')}
           </select>
         </div>
         <div class="field">
           <label>Turno</label>
           <select id="sel-turno">
-            ${turnosTipo.map(t => `<option value="${t.id}">${t.nombre}</option>`).join('')}
+            ${turnosTipo.map(t => `<option value="${t.id}">${escHtml(t.nombre)}</option>`).join('')}
           </select>
         </div>
         <button class="btn btn-verde btn-grande" id="btn-empezar">Comenzar turno</button>

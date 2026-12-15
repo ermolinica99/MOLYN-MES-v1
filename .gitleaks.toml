@@ -1,0 +1,12 @@
+# Configuración de gitleaks para este repositorio.
+# La clave "sb_publishable_…" de Supabase es PÚBLICA por diseño (va en el navegador; la protección real es RLS),
+# así que se permite exactamente ese formato. Cualquier otra clave (service_role, "sb_secret_…", JWT, etc.) sigue detectándose.
+title = "Molyn MES"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Clave publicable de Supabase (pública por diseño)"
+regexTarget = "match"
+regexes = ['''sb_publishable_[A-Za-z0-9_\-]{20,}''']
