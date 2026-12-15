@@ -48,3 +48,6 @@ Cada tablet y cada monitor tiene su propia cuenta `planta`, ligada a **una estac
 - Una cuenta `planta` sin estación (la compartida antigua) sigue funcionando durante la transición. Al terminar: desactívala en Cuentas y, si se quiere, aplica el bloque "ENDURECER" del SQL.
 - Si se pierde o roban un dispositivo: "Desactivar" su cuenta (la sesión ya abierta puede durar hasta ~1 h; se acorta en Supabase → Authentication → JWT expiry).
 - Usa para estas cuentas un correo de un buzón que controles (p. ej. `tucorreo+tablet-tapicero10@dominio`): a ese buzón llegarían los avisos de recuperación de contraseña.
+
+### QR por operario
+Configuración → «QR de operarios» imprime un QR personal por operario activo (contenido `MOLYN-EMP:<código>`, no es una contraseña). En la tablet, «Iniciar turno» → «Escanear mi QR» selecciona al operario; después se pulsa «Comenzar turno».

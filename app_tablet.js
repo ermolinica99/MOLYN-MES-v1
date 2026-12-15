@@ -235,6 +235,7 @@ async function renderIniciarTurno(){
     <main>
       <div class="card">
         <h2>Iniciar turno</h2>
+        <button class="btn btn-amarillo btn-grande" id="btn-escanear-operario" type="button" style="margin-bottom:14px;">Escanear mi QR</button>
         <div class="field">
           <label>Empleado</label>
           <select id="sel-empleado">
@@ -261,6 +262,15 @@ async function renderIniciarTurno(){
     if(!err) alert('Monitor vinculado a ' + state.estacion.codigo);
     return err;
   });
+  document.getElementById('btn-escanear-operario').onclick = () => abrirEscaner(async cod => {
+    const m = /^MOLYN-EMP:(.+)$/.exec(String(cod).trim());
+    const codigo = (m ? m[1] : String(cod).trim()).toLowerCase();
+    const e = empleados.find(x => String(x.codigo).toLowerCase() === codigo);
+    if(!e) return m ? 'Ese QR no corresponde a ningún operario activo.' : 'Eso no es el QR de un operario.';
+    document.getElementById('sel-empleado').value = String(e.id);
+    toast('Hola, ' + e.nombre + '. Comprueba el turno y pulsa «Comenzar turno».');
+    return null;
+  }, { titulo: 'Escanear mi QR de operario', ayuda: 'Apunta la cámara a tu QR personal (o escribe tu código)' });
   document.getElementById('btn-cambiar-estacion').onclick = () => {
     localStorage.removeItem('estacion');
     state.estacion = null;
@@ -595,14 +605,15 @@ function cargarZxing(){
   });
 }
 
-async function abrirEscaner(alLeer){
+async function abrirEscaner(alLeer, opc){
+  opc = opc || {};
   cerrarEscaner();
   const ov = document.createElement('div');
   ov.id = 'overlay-escaner'; ov.className = 'overlay-escaner';
   ov.innerHTML = `<div class="esc-caja">
-    <div class="esc-tit">Escanear código de barras</div>
+    <div class="esc-tit">${escHtml(opc.titulo || 'Escanear código de barras')}</div>
     <video id="esc-video" playsinline muted autoplay></video>
-    <div class="esc-msg" id="esc-msg">Apunta la cámara al código del cupón o de la cabecera del parte</div>
+    <div class="esc-msg" id="esc-msg">${escHtml(opc.ayuda || 'Apunta la cámara al código del cupón o de la cabecera del parte')}</div>
     <div class="esc-manual"><input type="text" id="esc-input" placeholder="o escribe el código y pulsa Enter" autocomplete="off">
       <button class="btn" id="esc-ok" type="button">Buscar</button></div>
     <button class="btn" id="esc-cerrar" type="button">Cerrar</button></div>`;
