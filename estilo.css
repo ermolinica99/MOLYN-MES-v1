@@ -202,6 +202,7 @@ select:focus, input:focus, textarea:focus{
 .p-tablet #app{ padding:14px 14px 16px; gap:14px; }
 .p-tablet header{ border-radius:30px; padding:18px 30px; box-shadow:0 22px 48px -18px rgba(0,0,0,.5); }
 .p-tablet header .estacion{ font-weight:500; }
+.p-tablet header .estacion{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .p-tablet header button.link{ border-radius:99px; padding:12px 20px; }
 .p-tablet main{ padding:2px 2px 4px; }
 .p-tablet .card{

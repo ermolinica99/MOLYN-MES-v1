@@ -112,6 +112,8 @@ function htmlInfoOT(){
 
 /* ============ ARRANQUE ============ */
 async function init(){
+  // pide al navegador que no borre la estación guardada (Safari limpia los datos de webs que no se usan)
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   // Configuración automática al abrir la dirección de un QR: ...?est=CODIGO
   const estQr = new URLSearchParams(location.search).get('est');
   if(estQr){
@@ -219,7 +221,6 @@ async function renderIniciarTurno(){
       <div class="estacion">${escHtml(state.estacion.codigo)}<small>${escHtml(state.estacion.proceso_nombre)}</small></div>
       <div class="reloj" id="reloj">${fmtReloj()}</div>
       <button class="link" id="btn-vincular-monitor">Vincular monitor</button>
-      <button class="link" id="btn-cambiar-estacion">Cambiar estación</button>
     </header>
     <main>
       <div class="card">
@@ -260,11 +261,19 @@ async function renderIniciarTurno(){
     toast('Hola, ' + e.nombre + '. Comprueba el turno y pulsa «Comenzar turno».');
     return null;
   }, { titulo: 'Escanear mi QR de operario', ayuda: 'Apunta la cámara a tu QR personal (o escribe tu código)' });
-  document.getElementById('btn-cambiar-estacion').onclick = () => {
-    localStorage.removeItem('estacion');
-    state.estacion = null;
-    init();
-  };
+  // La estación de la tablet es fija. Para cambiarla (poco habitual) hay que mantener pulsado el nombre de la estación 3 segundos.
+  let pulsacion = null;
+  const nombreEst = document.querySelector('header .estacion');
+  const cancelarPulsacion = () => { clearTimeout(pulsacion); pulsacion = null; };
+  nombreEst.addEventListener('pointerdown', () => {
+    pulsacion = setTimeout(() => {
+      if(!confirm('¿Cambiar la estación de esta tablet? Solo hay que hacerlo si la tablet se traslada a otro puesto.')) return;
+      localStorage.removeItem('estacion');
+      state.estacion = null;
+      init();
+    }, 3000);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => nombreEst.addEventListener(ev, cancelarPulsacion));
 
   document.getElementById('btn-empezar').onclick = async () => {
     const empleado_id = parseInt(document.getElementById('sel-empleado').value);

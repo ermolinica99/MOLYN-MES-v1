@@ -43,3 +43,6 @@ Las tablas nuevas nacen con RLS activado: hay que desactivarlo por tabla. Column
 
 ### QR por operario
 Configuración → «QR de operarios» imprime un QR personal por operario activo (contenido `MOLYN-EMP:<código>`, no es una contraseña). En la tablet, «Iniciar turno» → «Escanear mi QR» selecciona al operario; después se pulsa «Comenzar turno».
+
+### Estación fija en la tablet
+Una tablet se configura una vez (escaneando el QR del puesto o eligiéndolo) y desde entonces arranca siempre en esa estación. No hay botón «Cambiar estación» a la vista: si la tablet se traslada, se mantiene pulsado el nombre de la estación 3 segundos (o se abre con `?cambiar`). En iPad/iPhone conviene «Añadir a pantalla de inicio»: Safari puede borrar los datos de webs que no se usan en una semana.
