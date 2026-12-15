@@ -41,13 +41,5 @@ Las tablas nuevas nacen con RLS activado: hay que desactivarlo por tabla. Column
 - **Móvil perdido**: el superusuario pulsa «Quitar 2 pasos» en Configuración → Cuentas (la persona lo vuelve a configurar al entrar). Si es el propio superusuario quien lo pierde, se quita desde Supabase → Authentication → Users → el usuario → Remove MFA factor (o `delete from auth.mfa_factors where user_id = '…'`). Conviene tener una segunda cuenta de Dirección de respaldo.
 
 
-### Una cuenta de planta por dispositivo
-Cada tablet y cada monitor tiene su propia cuenta `planta`, ligada a **una estación** (`app_metadata.dispositivo` = `tablet`|`monitor` y `app_metadata.estacion_id`). Se crean en Configuración → Cuentas → Nueva cuenta (Planta → dispositivo + estación).
-- La tablet/monitor arranca ya configurada con la estación de la cuenta; no muestra "Cambiar estación", "Vincular monitor" ni "QR para la tablet".
-- RLS (`sql/07_dispositivos.sql`): una cuenta con estación solo lee/escribe eventos y turnos de **su** estación; los monitores no insertan eventos ni turnos; cada fila lleva `dispositivo_id` (la cuenta que la escribió, fijado por trigger).
-- Una cuenta `planta` sin estación (la compartida antigua) sigue funcionando durante la transición. Al terminar: desactívala en Cuentas y, si se quiere, aplica el bloque "ENDURECER" del SQL.
-- Si se pierde o roban un dispositivo: "Desactivar" su cuenta (la sesión ya abierta puede durar hasta ~1 h; se acorta en Supabase → Authentication → JWT expiry).
-- Usa para estas cuentas un correo de un buzón que controles (p. ej. `tucorreo+tablet-tapicero10@dominio`): a ese buzón llegarían los avisos de recuperación de contraseña.
-
 ### QR por operario
 Configuración → «QR de operarios» imprime un QR personal por operario activo (contenido `MOLYN-EMP:<código>`, no es una contraseña). En la tablet, «Iniciar turno» → «Escanear mi QR» selecciona al operario; después se pulsa «Comenzar turno».

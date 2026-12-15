@@ -230,9 +230,6 @@
     if (rolDe(session) === 'direccion') session = await exigirMFA(sb, session);
     // Las tablets de planta no muestran "Cerrar sesión": si un operario la pulsara no podría volver a entrar.
     if (rolDe(session) === 'direccion') botonSalir(sb);
-    // Las cuentas de dispositivo llevan su estación en app_metadata: las páginas la leen de aquí
-    const am = (session && session.user && session.user.app_metadata) || {};
-    window.molynDispositivo = (am.role === 'planta' && am.estacion_id) ? { estacion_id: Number(am.estacion_id), tipo: am.dispositivo || 'tablet' } : null;
     // Si la sesión caduca o se cierra en otra pestaña, volver a la pantalla de acceso.
     sb.auth.onAuthStateChange((evento) => { if (evento === 'SIGNED_OUT') location.reload(); });
     return session;
